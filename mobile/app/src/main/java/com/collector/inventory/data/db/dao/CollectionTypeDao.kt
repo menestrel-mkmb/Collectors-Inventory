@@ -96,6 +96,9 @@ interface CollectionTypeDao {
     @Query("DELETE FROM field_definitions WHERE id = :fieldId")
     suspend fun deleteField(fieldId: Int)
 
+    @Query("UPDATE field_definitions SET position = :position, updated_at = :now WHERE id = :id")
+    suspend fun updateFieldPosition(id: Int, position: Int, now: Long)
+
     @Query("SELECT COUNT(*) FROM field_definitions WHERE collection_type_id = :typeId")
     suspend fun countFields(typeId: Int): Int
 

@@ -187,6 +187,12 @@ class RoomItemRepository(
     override suspend fun getImageKeysForItem(itemId: Int): List<String> =
         dao.listImagesForItem(itemId).map { it.image.filePath }
 
+    override suspend fun deleteItemsForType(typeId: Int): Int {
+        val count = dao.listItemIdsForType(typeId).size
+        dao.deleteItemsByType(typeId)
+        return count
+    }
+
     override suspend fun getMissingImageRows(itemIds: List<Int>): List<Pair<Int, String>> = emptyList()
 
     override suspend fun getImageKeysByItems(itemIds: List<Int>): Map<Int, List<String>> {

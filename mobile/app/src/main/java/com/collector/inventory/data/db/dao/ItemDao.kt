@@ -62,6 +62,12 @@ interface ItemDao {
     @Query("DELETE FROM items WHERE id = :id")
     suspend fun deleteItem(id: Int)
 
+    @Query("SELECT id FROM items WHERE collection_type_id = :typeId")
+    suspend fun listItemIdsForType(typeId: Int): List<Int>
+
+    @Query("DELETE FROM items WHERE collection_type_id = :typeId")
+    suspend fun deleteItemsByType(typeId: Int): Int
+
     @Query("UPDATE items SET updated_at = :now WHERE id = :id")
     suspend fun touchItem(id: Int, now: Long)
 
