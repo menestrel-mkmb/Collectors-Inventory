@@ -458,20 +458,31 @@ export class ItemsService {
   async getImageStream(
     itemId: number,
     imageId: number,
-  ): Promise<{
-    image: { mimeType: string; sizeBytes: number };
-    body: Readable;
-    etag: string;
-  }> {
+    ifNoneMatch?: string,
+  ): Promise<
+    | { etag: string; notModified: true }
+    | {
+        etag: string;
+        notModified: false;
+        mimeType: string;
+        sizeBytes: number;
+        body: Readable;
+      }
+  > {
     const image = await this.prisma.itemImage.findFirst({ where: { id: imageId, itemId } });
     if (!image) throw ApiError.notFound('Imagem não encontrada.', 'IMAGE_NOT_FOUND');
     const etag = `"${createHash('sha1').update(image.filePath).digest('hex').slice(0, 16)}"`;
+    if (ifNoneMatch && ifNoneMatch === etag) {
+      return { etag, notModified: true };
+    }
     try {
       const object = await this.storage.getObjectStream(image.filePath);
       return {
-        image: { mimeType: image.mimeType, sizeBytes: image.sizeBytes },
-        body: object.body,
         etag,
+        notModified: false,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
+        body: object.body,
       };
     } catch (error) {
       const err = error as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } };

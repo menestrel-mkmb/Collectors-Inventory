@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Backup manual do Collector Inventory: pg_dump + volume do MinIO.
 # Uso: ./scripts/backup.sh [diretorio_destino]
-# Para um backup consistente, pare apenas este projeto antes:
-#   docker compose stop front back storage db
+# Para um backup consistente, pare os escritores (front/back), mantendo db/storage de pé:
+#   docker compose stop front back
 # Depois suba de novo com: docker compose up -d
 set -euo pipefail
 
@@ -10,6 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="${1:-$ROOT/backups}"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$DEST"
+DEST="$(cd "$DEST" && pwd)"
 
 cd "$ROOT"
 if [ ! -f .env ]; then

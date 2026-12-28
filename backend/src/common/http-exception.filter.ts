@@ -101,6 +101,28 @@ export class HttpExceptionFilter implements ExceptionFilter {
         multerCode === 'LIMIT_FILE_SIZE'
           ? 'Arquivo ou requisição muito grande.'
           : 'Requisição multipart inválida.';
+    } else if (exception && typeof exception === 'object') {
+      const parseError = exception as {
+        status?: number;
+        statusCode?: number;
+        type?: string;
+        message?: string;
+      };
+      const status = parseError.status ?? parseError.statusCode;
+      if (parseError.type === 'entity.too.large' || status === 413) {
+        statusCode = 413;
+        code = 'FILE_TOO_LARGE';
+        message = 'Requisição muito grande.';
+      } else if (typeof status === 'number' && status >= 400 && status < 500) {
+        statusCode = status;
+        code = status === 400 ? 'VALIDATION_ERROR' : 'HTTP_ERROR';
+        message =
+          status === 400
+            ? parseError.type === 'entity.parse.failed'
+              ? 'JSON inválido.'
+              : parseError.message || 'Requisição inválida.'
+            : parseError.message || 'Requisição inválida.';
+      }
     }
 
     if (statusCode >= 500) {

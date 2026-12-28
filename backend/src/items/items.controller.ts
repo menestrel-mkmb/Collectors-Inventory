@@ -59,6 +59,7 @@ const ITEM_FILES_INTERCEPTOR = AnyFilesInterceptor({
     files: MAX_FILES_PER_ITEM,
     parts: MAX_FILES_PER_ITEM + 12,
     fields: 12,
+    fieldSize: 4 * 1024 * 1024,
   },
 });
 
@@ -88,17 +89,21 @@ export class ItemsController {
   ): Promise<StreamableFile | undefined> {
     const itemId = parseIdValue(itemIdRaw, 'itemId');
     const imageId = parseIdValue(imageIdRaw, 'imageId');
-    const { image, body, etag } = await this.items.getImageStream(itemId, imageId);
-    res.setHeader('ETag', etag);
+    const result = await this.items.getImageStream(
+      itemId,
+      imageId,
+      req.headers['if-none-match'],
+    );
+    res.setHeader('ETag', result.etag);
     res.setHeader('Cache-Control', 'private, max-age=300');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.headers['if-none-match'] === etag) {
+    if (result.notModified) {
       res.status(304);
       return undefined;
     }
-    res.setHeader('Content-Type', image.mimeType);
-    res.setHeader('Content-Length', String(image.sizeBytes));
-    return new StreamableFile(body, { type: image.mimeType, length: image.sizeBytes });
+    res.setHeader('Content-Type', result.mimeType);
+    res.setHeader('Content-Length', String(result.sizeBytes));
+    return new StreamableFile(result.body, { type: result.mimeType, length: result.sizeBytes });
   }
 
   @Get(':id')

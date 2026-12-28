@@ -37,8 +37,14 @@ function joinSql(parts: Prisma.Sql[], separator: 'AND' | ','): Prisma.Sql {
   return result;
 }
 
-export function parseFiltersParam(raw: string | undefined): unknown[] {
-  if (raw === undefined || raw === null || raw.trim() === '') return [];
+export function parseFiltersParam(raw: unknown): unknown[] {
+  if (raw === undefined || raw === null) return [];
+  if (typeof raw !== 'string') {
+    throw new ApiError(400, 'INVALID_FILTERS', 'Filtros inválidos.', [
+      detail('filters', 'INVALID_FILTERS', 'filters deve ser um único JSON.'),
+    ]);
+  }
+  if (raw.trim() === '') return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);

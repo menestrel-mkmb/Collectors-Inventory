@@ -117,7 +117,7 @@ Ver evidências de verificação (API, UI, acessibilidade e responsividade) em [
 Backup automático está fora do MVP. Para uma cópia manual consistente (banco + imagens), pare apenas este projeto e rode o script:
 
 ```bash
-docker compose stop front back storage db
+docker compose stop front back   # sem escritores; db e storage continuam de pé para o dump/cópia
 ./scripts/backup.sh ./backups
 docker compose up -d
 ```
