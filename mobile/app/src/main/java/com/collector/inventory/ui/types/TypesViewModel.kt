@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.collector.inventory.AppContainer
+import com.collector.inventory.core.AppLogger
 import com.collector.inventory.domain.error.DomainError
 import com.collector.inventory.domain.model.CollectionTypeSummary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,9 +65,16 @@ class TypesViewModel(private val container: AppContainer) : ViewModel() {
                     _state.value = _state.value.copy(createSaving = false, createOpen = false, createdTypeId = detail.type.id)
                 }
                 .onFailure { e ->
+                    val domain = e as? DomainError
+                    AppLogger.error(
+                        opId = AppLogger.newOpId(),
+                        action = "type.create",
+                        errorCode = domain?.code ?: "INTERNAL_ERROR",
+                        throwable = e.takeIf { domain == null },
+                    )
                     _state.value = _state.value.copy(
                         createSaving = false,
-                        createError = (e as? DomainError)?.message ?: "Não foi possível criar o tipo.",
+                        createError = domain?.message ?: "Não foi possível criar o tipo.",
                     )
                 }
         }
