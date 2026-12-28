@@ -1,18 +1,24 @@
 package com.collector.inventory.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -103,8 +110,6 @@ fun ScreenHeading(
         text = text,
         style = MaterialTheme.typography.headlineSmall,
         color = MaterialTheme.colorScheme.onBackground,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .semantics {
@@ -125,6 +130,8 @@ fun PrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         modifier = modifier.sizeIn(minHeight = 48.dp),
     ) {
         Text(text)
@@ -141,6 +148,8 @@ fun SecondaryButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         modifier = modifier.sizeIn(minHeight = 48.dp),
     ) { Text(text) }
 }
@@ -169,6 +178,8 @@ fun DangerButton(
     Button(
         onClick = onClick,
         enabled = enabled,
+        shape = MaterialTheme.shapes.small,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError,
@@ -183,16 +194,19 @@ fun ErrorBanner(message: String, modifier: Modifier = Modifier, actionLabel: Str
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("⚠ $message", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(message, style = MaterialTheme.typography.bodyMedium)
             if (actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) { Text(actionLabel) }
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier.align(Alignment.End).sizeIn(minHeight = 48.dp),
+                ) { Text(actionLabel) }
             }
         }
     }
@@ -225,6 +239,7 @@ fun ErrorSummary(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
         modifier = modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -261,14 +276,23 @@ fun ConfirmDialog(
         configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
     val cancelFocus = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
+        Box(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
         Surface(
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
             shadowElevation = 8.dp,
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().semantics { paneTitle = title },
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() })
                 Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (extraContent != null) extraContent()
@@ -300,6 +324,8 @@ fun ConfirmDialog(
             }
         }
     }
+
+    }
 }
 
 @Composable
@@ -310,31 +336,39 @@ fun DiscardChangesDialog(
 ) {
     val configuration = LocalConfiguration.current
     val compactLayout = LocalLayoutClass.current == LayoutClass.CompactHeight ||
-        configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
+        configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f || onSave != null
     val continueFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { withFrameNanos { }; continueFocus.requestFocus() } }
     Dialog(onDismissRequest = onContinueEditing) {
-        Surface(
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 8.dp,
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+        Box(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Descartar alterações?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                Text("As alterações não salvas serão perdidas.", style = MaterialTheme.typography.bodyMedium)
-                if (compactLayout) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onSave != null) PrimaryButton("Salvar", onSave, Modifier.fillMaxWidth())
-                        SecondaryButton("Continuar editando", onContinueEditing, Modifier.fillMaxWidth().focusRequester(continueFocus))
-                        DangerButton("Descartar", onDiscard, Modifier.fillMaxWidth())
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 8.dp,
+                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().semantics { paneTitle = "Descartar alterações?" },
+            ) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Descartar alterações?", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                    Text("As alterações não salvas serão perdidas.", style = MaterialTheme.typography.bodyMedium)
+                    if (compactLayout) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onSave != null) PrimaryButton("Salvar", onSave, Modifier.fillMaxWidth())
+                            SecondaryButton("Continuar editando", onContinueEditing, Modifier.fillMaxWidth().focusRequester(continueFocus))
+                            DangerButton("Descartar", onDiscard, Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
                             DangerButton("Descartar", onDiscard)
                             SecondaryButton("Continuar editando", onContinueEditing, Modifier.focusRequester(continueFocus))
-                            if (onSave != null) PrimaryButton("Salvar", onSave)
                         }
                     }
                 }

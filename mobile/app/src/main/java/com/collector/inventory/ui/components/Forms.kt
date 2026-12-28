@@ -51,6 +51,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -96,18 +97,24 @@ fun CollectorTextField(
     focusRequester: FocusRequester? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
-    val labelText = if (required) "$label (obrigatório)" else label
+    val supportText = error ?: when {
+        hint != null && required -> "Obrigatório · $hint"
+        hint != null -> hint
+        required -> "Obrigatório"
+        else -> null
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(labelText) },
+        label = { Text(label) },
         isError = error != null,
-        supportingText = (error ?: hint)?.let { { Text(it) } },
+        supportingText = supportText?.let { { Text(it) } },
         enabled = enabled,
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = KeyboardActions(onDone = { onImeAction?.invoke() }, onNext = { onImeAction?.invoke() }),
         trailingIcon = trailingIcon,
+        shape = MaterialTheme.shapes.small,
         modifier = modifier
             .fillMaxWidth()
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
@@ -199,7 +206,7 @@ fun SelectField(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.id == selectedId }?.label ?: ""
-    val labelText = if (required) "$label (obrigatório)" else label
+    val supportText = error ?: if (required) "Obrigatório" else null
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { if (enabled) expanded = !expanded },
@@ -210,10 +217,11 @@ fun SelectField(
             onValueChange = {},
             readOnly = true,
             enabled = enabled,
-            label = { Text(labelText) },
+            label = { Text(label) },
             isError = error != null,
-            supportingText = error?.let { { Text(it) } },
+            supportingText = supportText?.let { { Text(it) } },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = MaterialTheme.shapes.small,
             modifier = Modifier
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                 .fillMaxWidth()
@@ -247,6 +255,7 @@ fun BooleanField(
     optional: Boolean,
     modifier: Modifier = Modifier,
     error: String? = null,
+    focusRequester: FocusRequester? = null,
 ) {
     Column(modifier = modifier.fillMaxWidth().semantics { if (error != null) error(error) }) {
         Text(
@@ -259,21 +268,44 @@ fun BooleanField(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (optional) {
-                OptionRadio("Não informado", value == null) { onValueChange(null) }
+                OptionRadio(
+                    fieldLabel = label,
+                    label = "Não informado",
+                    selected = value == null,
+                    error = error,
+                    modifier = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+                ) { onValueChange(null) }
             }
-            OptionRadio("Sim", value == true) { onValueChange(true) }
-            OptionRadio("Não", value == false) { onValueChange(false) }
+            OptionRadio(
+                fieldLabel = label,
+                label = "Sim",
+                selected = value == true,
+                error = error,
+                modifier = if (!optional && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+            ) { onValueChange(true) }
+            OptionRadio(fieldLabel = label, label = "Não", selected = value == false, error = error) { onValueChange(false) }
         }
     }
 }
 
 @Composable
-private fun OptionRadio(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun OptionRadio(
+    fieldLabel: String,
+    label: String,
+    selected: Boolean,
+    error: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .sizeIn(minHeight = 48.dp)
             .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .semantics {
+                contentDescription = "$fieldLabel: $label"
+                if (error != null) error(error)
+            }
             .padding(end = 8.dp),
     ) {
         RadioButton(selected = selected, onClick = null)
@@ -296,6 +328,7 @@ fun TagsField(
     error: String? = null,
     required: Boolean = false,
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     val selectedTags = selectedIds.mapNotNull { id -> allTags.firstOrNull { it.id == id } ?: Tag(id, "Tag #$id") }
@@ -343,6 +376,7 @@ fun TagsField(
                 label = { Text("Adicionar tag") },
                 isError = error != null,
                 supportingText = error?.let { { Text(it) } },
+                shape = MaterialTheme.shapes.small,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
                     if (query.trim().isNotEmpty()) {
@@ -354,6 +388,7 @@ fun TagsField(
                 }),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                     .onFocusChanged { focused = it.isFocused }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.Backspace && query.isEmpty() && selectedIds.isNotEmpty()) {

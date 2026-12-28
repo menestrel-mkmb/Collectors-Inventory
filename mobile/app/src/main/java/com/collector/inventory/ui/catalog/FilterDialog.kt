@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -15,12 +16,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -117,7 +124,8 @@ fun FilterDialog(
     onDismiss: () -> Unit,
 ) {
     val layout = LocalLayoutClass.current
-    val fullScreen = layout == LayoutClass.Compact || layout == LayoutClass.CompactHeight
+    val configuration = LocalConfiguration.current
+    val fullScreen = layout == LayoutClass.Compact || layout == LayoutClass.CompactHeight || configuration.fontScale >= 1.5f
     val drafts = remember {
         mutableStateListOf<FilterDraft>().apply {
             addAll(initialFilters.map { specToDraft(it, fields) })
@@ -195,18 +203,19 @@ fun FilterDialog(
         Surface(
             shape = if (fullScreen) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
-            modifier = if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = 640.dp).fillMaxWidth(),
+            modifier = (if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = 640.dp).fillMaxWidth())
+                .semantics { paneTitle = "Filtros" },
         ) {
             Column(
                 modifier = Modifier
-                    .then(if (fullScreen) Modifier.fillMaxSize().safeDrawingPadding().imePadding() else Modifier.padding(20.dp)),
+                    .then(if (fullScreen) Modifier.fillMaxSize().safeDrawingPadding().imePadding() else Modifier.imePadding().padding(20.dp)),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
                     Text(
                         "Filtros (${drafts.size})",
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { heading() },
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
                         Icon(Icons.Default.Close, contentDescription = "Fechar filtros")
@@ -247,15 +256,29 @@ fun FilterDialog(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = if (fullScreen) 12.dp else 0.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (drafts.isNotEmpty()) {
-                        GhostButton("Limpar filtros", onClick = { drafts.clear(); localError = null })
+                val stackActions = fullScreen || configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
+                if (stackActions) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (drafts.isNotEmpty()) {
+                            GhostButton("Limpar filtros", onClick = { drafts.clear(); localError = null }, modifier = Modifier.fillMaxWidth())
+                        }
+                        SecondaryButton("Cancelar", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                        PrimaryButton("Aplicar", onClick = { applyDrafts() }, modifier = Modifier.fillMaxWidth())
                     }
-                    SecondaryButton("Cancelar", onClick = onDismiss, modifier = Modifier.weight(1f))
-                    PrimaryButton("Aplicar", onClick = { applyDrafts() }, modifier = Modifier.weight(1f))
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = if (fullScreen) 12.dp else 0.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (drafts.isNotEmpty()) {
+                            GhostButton("Limpar filtros", onClick = { drafts.clear(); localError = null })
+                        }
+                        SecondaryButton("Cancelar", onClick = onDismiss, modifier = Modifier.weight(1f))
+                        PrimaryButton("Aplicar", onClick = { applyDrafts() }, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -277,7 +300,7 @@ private fun FilterRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.background,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -327,13 +350,18 @@ private fun FilterValueControl(
                 Text("Valores", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     field.options.orEmpty().forEach { option ->
+                        val selectedOption = option.id in draft.items
                         FilterChip(
-                            selected = option.id in draft.items,
+                            selected = selectedOption,
+                            shape = MaterialTheme.shapes.small,
                             onClick = {
-                                val next = if (option.id in draft.items) draft.items - option.id else draft.items + option.id
+                                val next = if (selectedOption) draft.items - option.id else draft.items + option.id
                                 onChange(draft.copy(items = next))
                             },
                             label = { Text(option.label) },
+                            leadingIcon = if (selectedOption) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                            } else null,
                         )
                     }
                 }
@@ -381,8 +409,10 @@ private fun FilterValueControl(
                         draft.items.forEachIndexed { idx, item ->
                             FilterChip(
                                 selected = true,
+                                shape = MaterialTheme.shapes.small,
                                 onClick = { onChange(draft.copy(items = draft.items.toMutableList().also { it.removeAt(idx) })) },
-                                label = { Text("$item ×") },
+                                label = { Text(item, maxLines = 1) },
+                                trailingIcon = { Icon(Icons.Default.Close, contentDescription = "Remover valor $item", modifier = Modifier.sizeIn(minWidth = 16.dp, minHeight = 16.dp)) },
                             )
                         }
                     }

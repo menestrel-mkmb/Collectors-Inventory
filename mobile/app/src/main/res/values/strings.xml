@@ -8,4 +8,8 @@
         <item quantity="one">%d peça</item>
         <item quantity="other">%d peças</item>
     </plurals>
+    <plurals name="missing_images">
+        <item quantity="one">Falta %d imagem</item>
+        <item quantity="other">Faltam %d imagens</item>
+    </plurals>
 </resources>
