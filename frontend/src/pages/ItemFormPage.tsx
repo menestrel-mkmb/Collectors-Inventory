@@ -59,7 +59,12 @@ function initialFieldValues(type: CollectionTypeDetail, item: Item | null): Reco
     if (isNameSystemField(field)) continue;
     const key = String(field.id);
     let raw: unknown = item ? item.customData[key] : undefined;
-    if ((raw === undefined || raw === null) && field.defaultValue !== null && field.defaultValue !== undefined) {
+    if (
+      (raw === undefined || raw === null) &&
+      field.defaultValue !== null &&
+      field.defaultValue !== undefined &&
+      (!item || field.required)
+    ) {
       raw = field.defaultValue;
     }
     if (field.fieldType === 'tags') {
