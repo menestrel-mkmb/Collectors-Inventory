@@ -162,7 +162,7 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
         val nameFocus = remember { FocusRequester() }
         var name by remember { mutableStateOf("") }
         var description by remember { mutableStateOf("") }
-        LaunchedEffect(Unit) { runCatching { nameFocus.requestFocus() } }
+        LaunchedEffect(Unit) { runCatching { androidx.compose.runtime.withFrameNanos { }; nameFocus.requestFocus() } }
         ConfirmDialog(
             title = "Novo tipo de coleção",
             message = "Nome e descrição do tipo. Os campos Nome, Estado de Conservação e a view Principal serão criados automaticamente.",

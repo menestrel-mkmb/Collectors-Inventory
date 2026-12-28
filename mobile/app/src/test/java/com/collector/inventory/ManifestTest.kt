@@ -4,7 +4,9 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import com.collector.inventory.R
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,5 +26,6 @@ class ManifestTest {
         val app = info.applicationInfo!!
         assertFalse(app.flags and ApplicationInfo.FLAG_ALLOW_BACKUP != 0)
         assertFalse(app.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC != 0)
+        assertNotNull(context.resources.getXml(R.xml.data_extraction_rules))
     }
 }

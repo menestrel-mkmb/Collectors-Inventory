@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -272,7 +273,7 @@ fun ConfirmDialog(
                 Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (extraContent != null) extraContent()
                 if (!focusExtraOnOpen) {
-                    LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
+                    LaunchedEffect(Unit) { runCatching { withFrameNanos { }; cancelFocus.requestFocus() } }
                 }
                 if (compactLayout) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,7 +312,7 @@ fun DiscardChangesDialog(
     val compactLayout = LocalLayoutClass.current == LayoutClass.CompactHeight ||
         configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
     val continueFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { continueFocus.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { withFrameNanos { }; continueFocus.requestFocus() } }
     Dialog(onDismissRequest = onContinueEditing) {
         Surface(
             shape = MaterialTheme.shapes.large,
