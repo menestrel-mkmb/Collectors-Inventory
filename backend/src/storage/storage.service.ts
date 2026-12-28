@@ -101,10 +101,13 @@ export class StorageService implements OnModuleInit {
     }
   }
 
-  async deleteObjects(keys: string[]): Promise<{ deleted: number; failed: number }> {
-    if (keys.length === 0) return { deleted: 0, failed: 0 };
+  async deleteObjects(
+    keys: string[],
+  ): Promise<{ deleted: number; failed: number; failedKeys: string[] }> {
+    if (keys.length === 0) return { deleted: 0, failed: 0, failedKeys: [] };
     let deleted = 0;
     let failed = 0;
+    const failedKeys: string[] = [];
     for (let i = 0; i < keys.length; i += 1000) {
       const chunk = keys.slice(i, i + 1000);
       try {
@@ -115,19 +118,29 @@ export class StorageService implements OnModuleInit {
           }),
         );
         deleted += result.Deleted?.length ?? 0;
-        failed += result.Errors?.length ?? 0;
         if (result.Errors && result.Errors.length > 0) {
+          failed += result.Errors.length;
+          const errorKeys = result.Errors.map((item) => item.Key).filter(
+            (key): key is string => typeof key === 'string',
+          );
+          failedKeys.push(...errorKeys);
+          if (failedKeys.length < result.Errors.length) {
+            failedKeys.push(...chunk.slice(0, result.Errors.length - errorKeys.length));
+          }
           this.logger.warn(
-            `Falha ao remover ${result.Errors.length} objeto(s) do bucket; exemplo: ${result.Errors[0]?.Code ?? 'erro'}`,
+            `Falha ao remover ${result.Errors.length} objeto(s) do bucket: ${errorKeys.slice(0, 20).join(', ') || result.Errors[0]?.Code || 'erro'}`,
           );
         }
       } catch (error) {
         failed += chunk.length;
+        failedKeys.push(...chunk);
         const message = error instanceof Error ? error.message : String(error);
-        this.logger.warn(`Falha ao remover ${chunk.length} objeto(s) do bucket: ${message}`);
+        this.logger.warn(
+          `Falha ao remover ${chunk.length} objeto(s) do bucket (${chunk.slice(0, 20).join(', ')}): ${message}`,
+        );
       }
     }
-    return { deleted, failed };
+    return { deleted, failed, failedKeys };
   }
 
   async headBucket(timeoutMs = 2000): Promise<boolean> {

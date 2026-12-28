@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { CollectionType, FieldDefinition, Prisma } from '@prisma/client';
 import { ApiError, ErrorDetail } from '../common/api-error';
 import {
@@ -14,7 +14,6 @@ import {
   normalizeSelectOptions,
   SelectOption,
 } from '../common/field-value.validator';
-import { syncItemTags } from '../common/tag-sync';
 import {
   detail,
   isPlainObject,
@@ -31,6 +30,8 @@ function jsonOrDbNull(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbN
 
 @Injectable()
 export class CollectionTypesService {
+  private readonly logger = new Logger(CollectionTypesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -229,11 +230,17 @@ export class CollectionTypesService {
     });
 
     const result = await this.storage.deleteObjects(keys);
+    if (result.failed > 0) {
+      this.logger.warn(
+        `Exclusão forçada do tipo ${id} deixou ${result.failed} objeto(s) no bucket: ${result.failedKeys.slice(0, 20).join(', ')}`,
+      );
+    }
     return {
       deleted: true,
       deletedItems: itemCount,
       deletedObjects: result.deleted,
       failedObjects: result.failed,
+      failedKeys: result.failedKeys,
     };
   }
 
@@ -483,29 +490,54 @@ export class CollectionTypesService {
     `);
     const affectedItems = affected[0]?.count ?? 0;
 
-    let tagAffected: Array<{ id: number; customData: Prisma.JsonValue }> = [];
-    if (existing.fieldType === 'tags') {
-      tagAffected = await this.prisma.item.findMany({
-        where: { collectionTypeId: typeId },
-        select: { id: true, customData: true },
-      });
-    }
+    const remainingTagKeys = remainingFields
+      .filter((field) => field.fieldType === 'tags')
+      .map((field) => String(field.id));
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
-        UPDATE items
-        SET custom_data = custom_data - ${key}::text, updated_at = NOW()
-        WHERE collection_type_id = ${typeId} AND jsonb_exists(custom_data, ${key}::text)
-      `;
-      if (existing.fieldType === 'tags') {
-        for (const item of tagAffected) {
-          const customData = isPlainObject(item.customData) ? { ...item.customData } : {};
-          delete customData[key];
-          await syncItemTags(tx, item.id, remainingFields, customData);
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`
+          UPDATE items
+          SET custom_data = custom_data - ${key}::text, updated_at = NOW()
+          WHERE collection_type_id = ${typeId} AND jsonb_exists(custom_data, ${key}::text)
+        `;
+        if (existing.fieldType === 'tags') {
+          await tx.$executeRaw`
+            DELETE FROM item_tags
+            WHERE item_id IN (SELECT id FROM items WHERE collection_type_id = ${typeId})
+          `;
+          if (remainingTagKeys.length > 0) {
+            const keyParts = remainingTagKeys.map((tagKey) => Prisma.sql`${tagKey}::text`);
+            let keysList = keyParts[0];
+            for (let i = 1; i < keyParts.length; i += 1) {
+              keysList = Prisma.sql`${keysList}, ${keyParts[i]}`;
+            }
+            await tx.$executeRaw(Prisma.sql`
+              INSERT INTO item_tags (item_id, tag_id)
+              SELECT DISTINCT i.id, e.tag_id_text::int
+              FROM items i
+              CROSS JOIN LATERAL unnest(ARRAY[${keysList}]::text[]) AS k(key_name)
+              CROSS JOIN LATERAL (
+                SELECT x.tag_id_text
+                FROM jsonb_array_elements_text(
+                  CASE
+                    WHEN jsonb_typeof(i.custom_data -> k.key_name) = 'array'
+                    THEN i.custom_data -> k.key_name
+                    ELSE '[]'::jsonb
+                  END
+                ) AS x(tag_id_text)
+                WHERE x.tag_id_text ~ '^[0-9]{1,10}$'
+                  AND x.tag_id_text::bigint BETWEEN 1 AND 2147483647
+              ) AS e
+              WHERE i.collection_type_id = ${typeId}
+              ON CONFLICT (item_id, tag_id) DO NOTHING
+            `);
+          }
         }
-      }
-      await tx.fieldDefinition.delete({ where: { id: existing.id } });
-    });
+        await tx.fieldDefinition.delete({ where: { id: existing.id } });
+      },
+      { timeout: 30000, maxWait: 10000 },
+    );
 
     return { deleted: true, affectedItems };
   }

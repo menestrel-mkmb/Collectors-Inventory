@@ -138,8 +138,13 @@ export function checkValueShape(
       const ids: number[] = [];
       const seen = new Set<number>();
       for (const item of raw) {
-        if (typeof item !== 'number' || !Number.isInteger(item) || item <= 0) {
-          return { ok: false, code: 'INVALID_TAGS', message: 'Cada tag deve ser um id inteiro positivo.' };
+        if (
+          typeof item !== 'number' ||
+          !Number.isInteger(item) ||
+          item <= 0 ||
+          item > LIMITS.maxIntegerAbs
+        ) {
+          return { ok: false, code: 'INVALID_TAGS', message: 'Cada tag deve ser um id inteiro positivo válido.' };
         }
         if (!seen.has(item)) {
           seen.add(item);
@@ -202,12 +207,13 @@ export class FieldValueValidator {
     fields: FieldDefinition[],
     rawCustomData: unknown,
   ): Promise<Record<string, unknown>> {
-    if (rawCustomData === undefined || rawCustomData === null) return {};
-    if (!isPlainObject(rawCustomData)) {
+    const input = rawCustomData === undefined || rawCustomData === null ? {} : rawCustomData;
+    if (!isPlainObject(input)) {
       throw ApiError.badRequest('Dados inválidos.', [
         detail('customData', 'INVALID_TYPE', 'customData deve ser um objeto.'),
       ]);
     }
+    const rawCustomDataObject = input;
 
     const nameField = fields.find((field) => field.systemKey === SYSTEM_KEYS.name);
     const fieldByKey = new Map(fields.map((field) => [String(field.id), field]));
@@ -215,7 +221,7 @@ export class FieldValueValidator {
     const normalized: Record<string, unknown> = {};
     const tagsFields: Array<{ field: FieldDefinition; ids: number[] }> = [];
 
-    for (const key of Object.keys(rawCustomData)) {
+    for (const key of Object.keys(rawCustomDataObject)) {
       if (nameField && key === String(nameField.id)) {
         errors.push(
           detail(
@@ -232,20 +238,26 @@ export class FieldValueValidator {
     for (const field of fields) {
       if (field.systemKey === SYSTEM_KEYS.name) continue;
       const key = String(field.id);
-      const rawValue = rawCustomData[key];
+      const rawValue = rawCustomDataObject[key];
       if (isAbsentValue(rawValue, field.fieldType)) {
-        if (field.defaultValue !== null && field.defaultValue !== undefined) {
-          const defaultCheck = checkValueShape(field.fieldType, field.options, field.defaultValue);
-          if (defaultCheck.ok) {
-            normalized[key] = defaultCheck.value;
-            if (field.fieldType === 'tags') {
-              tagsFields.push({ field, ids: defaultCheck.value as number[] });
+        if (field.required) {
+          if (field.defaultValue !== null && field.defaultValue !== undefined) {
+            const defaultCheck = checkValueShape(field.fieldType, field.options, field.defaultValue);
+            if (defaultCheck.ok) {
+              normalized[key] = defaultCheck.value;
+              if (field.fieldType === 'tags') {
+                tagsFields.push({ field, ids: defaultCheck.value as number[] });
+              }
+            } else {
+              errors.push(
+                detail(`customData.${key}`, 'REQUIRED', `O campo "${field.name}" é obrigatório.`),
+              );
             }
+          } else {
+            errors.push(
+              detail(`customData.${key}`, 'REQUIRED', `O campo "${field.name}" é obrigatório.`),
+            );
           }
-        } else if (field.required) {
-          errors.push(
-            detail(`customData.${key}`, 'REQUIRED', `O campo "${field.name}" é obrigatório.`),
-          );
         }
         continue;
       }

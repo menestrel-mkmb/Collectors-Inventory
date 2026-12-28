@@ -158,8 +158,13 @@ export class ItemsFilterService {
         }
       } else if (op === 'contains') {
         if (type === 'tags') {
-          if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
-            throw filterError(index, 'value', 'INVALID_FILTER_VALUE', 'Informe um id inteiro de tag.');
+          if (
+            typeof value !== 'number' ||
+            !Number.isInteger(value) ||
+            value <= 0 ||
+            value > LIMITS.maxIntegerAbs
+          ) {
+            throw filterError(index, 'value', 'INVALID_FILTER_VALUE', 'Informe um id inteiro de tag válido.');
           }
           conditions.push(
             Prisma.sql`items.custom_data @> jsonb_build_object(${key}::text, jsonb_build_array(${value}::int))`,

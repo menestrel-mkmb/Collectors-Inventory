@@ -99,9 +99,17 @@ describe('field value validation', () => {
     expect(checkValueShape('select', [{ id: 'good', label: 'Good' }], 'bad').ok).toBe(false);
   });
 
-  it('applies defaults and rejects unknown keys / name in customData', async () => {
+  it('applies required defaults, does not materialize optional defaults and rejects unknown keys / name in customData', async () => {
     const { validator, findMany } = validatorWithTags();
-    const normalized = await validator.validateCustomData(baseFields, {
+    const optionalWithDefault = makeField({
+      id: 10,
+      name: 'Prioridade',
+      fieldType: 'integer',
+      defaultValue: 5,
+      position: 10,
+    });
+    const fields = [...baseFields, optionalWithDefault];
+    const normalized = await validator.validateCustomData(fields, {
       '3': 0,
       '5': false,
       '6': [10, 11, 10],
@@ -119,6 +127,24 @@ describe('field value validation', () => {
     ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
     await expect(
       validator.validateCustomData(baseFields, { '99': 'x' }),
+    ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
+  });
+
+  it('validates template when customData is omitted and bounds tag ids', async () => {
+    const requiredText = makeField({ id: 11, name: 'Série', fieldType: 'text', required: true });
+    const fields = [...baseFields, requiredText];
+    const { validator } = validatorWithTags();
+    const withDefault = await validator.validateCustomData(baseFields, undefined);
+    expect(withDefault).toEqual({ '2': 'good' });
+    await expect(validator.validateCustomData(fields, undefined)).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+    });
+    await expect(
+      validator.validateCustomData(baseFields, {
+        '2': 'good',
+        '6': [2147483648],
+      }),
     ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
   });
 

@@ -95,7 +95,7 @@ export class ItemsService {
         ? DEFAULT_PAGE_SIZE
         : parseIntegerField(query.pageSize, 'pageSize', { min: 1, max: MAX_PAGE_SIZE });
     const sort = query.sort === undefined || query.sort === '' ? 'createdAt' : query.sort;
-    if (!(sort in SORT_COLUMNS)) {
+    if (!Object.hasOwn(SORT_COLUMNS, sort)) {
       throw ApiError.badRequest('Ordenação inválida.', [
         detail('sort', 'INVALID_SORT', `sort deve ser um de: ${Object.keys(SORT_COLUMNS).join(', ')}.`),
       ]);
@@ -202,8 +202,9 @@ export class ItemsService {
     }
 
     const uploadedKeys: string[] = [];
+    let itemId: number;
     try {
-      const itemId = await this.prisma.$transaction(
+      itemId = await this.prisma.$transaction(
         async (tx) => {
           const item = await tx.item.create({
             data: {
@@ -234,16 +235,18 @@ export class ItemsService {
         },
         { timeout: 30000, maxWait: 10000 },
       );
-      return this.getItem(itemId);
     } catch (error) {
       if (uploadedKeys.length > 0) {
         const cleanup = await this.storage.deleteObjects(uploadedKeys);
         if (cleanup.failed > 0) {
-          this.logger.warn(`Limpeza de objetos após falha criou ${cleanup.failed} órfão(s).`);
+          this.logger.warn(
+            `Limpeza de objetos após falha deixou ${cleanup.failed} órfão(s): ${cleanup.failedKeys.slice(0, 20).join(', ')}`,
+          );
         }
       }
       throw error;
     }
+    return this.getItem(itemId);
   }
 
   async updateItem(id: number, payload: unknown, files: UploadedFileLike[]) {
@@ -337,7 +340,9 @@ export class ItemsService {
     if (oldKeys.length > 0) {
       const cleanup = await this.storage.deleteObjects(oldKeys);
       if (cleanup.failed > 0) {
-        this.logger.warn(`Falha ao remover ${cleanup.failed} objeto(s) antigo(s) substituído(s).`);
+        this.logger.warn(
+          `Falha ao remover ${cleanup.failed} objeto(s) antigo(s) substituído(s): ${cleanup.failedKeys.slice(0, 20).join(', ')}`,
+        );
       }
     }
     return this.getItem(existing.id);
@@ -352,7 +357,12 @@ export class ItemsService {
     const keys = item.images.map((image) => image.filePath);
     await this.prisma.item.delete({ where: { id: item.id } });
     const result = await this.storage.deleteObjects(keys);
-    return { deleted: true, deletedObjects: result.deleted, failedObjects: result.failed };
+    return {
+      deleted: true,
+      deletedObjects: result.deleted,
+      failedObjects: result.failed,
+      failedKeys: result.failedKeys,
+    };
   }
 
   async replaceImage(itemId: number, imageViewId: number, file: UploadedFileLike | undefined) {
@@ -373,8 +383,11 @@ export class ItemsService {
     });
     const key = `items/${itemId}/${imageViewId}/${randomUUID()}.${upload.extension}`;
     await this.storage.putObject(key, upload.buffer, upload.mimeType);
+    let saved: Awaited<ReturnType<typeof this.prisma.itemImage.upsert>> & {
+      imageView: { name: string; position: number };
+    };
     try {
-      const saved = await this.prisma.$transaction(async (tx) => {
+      saved = await this.prisma.$transaction(async (tx) => {
         const image = await tx.itemImage.upsert({
           where: { itemId_imageViewId: { itemId, imageViewId } },
           update: { filePath: key, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes },
@@ -390,17 +403,24 @@ export class ItemsService {
         await tx.item.update({ where: { id: itemId }, data: { updatedAt: new Date() } });
         return image;
       });
-      if (old) {
-        const cleanup = await this.storage.deleteObjects([old.filePath]);
-        if (cleanup.failed > 0) {
-          this.logger.warn('Falha ao remover objeto antigo após substituição de imagem.');
-        }
-      }
-      return this.serializeImage(itemId, saved);
     } catch (error) {
-      await this.storage.deleteObjects([key]);
+      const cleanup = await this.storage.deleteObjects([key]);
+      if (cleanup.failed > 0) {
+        this.logger.warn(
+          `Falha ao limpar objeto novo após erro no banco: ${cleanup.failedKeys.join(', ')}`,
+        );
+      }
       throw error;
     }
+    if (old) {
+      const cleanup = await this.storage.deleteObjects([old.filePath]);
+      if (cleanup.failed > 0) {
+        this.logger.warn(
+          `Falha ao remover objeto antigo após substituição de imagem: ${cleanup.failedKeys.join(', ')}`,
+        );
+      }
+    }
+    return this.serializeImage(itemId, saved);
   }
 
   async deleteImage(itemId: number, imageId: number) {
@@ -427,7 +447,12 @@ export class ItemsService {
       await tx.item.update({ where: { id: itemId }, data: { updatedAt: new Date() } });
     });
     const result = await this.storage.deleteObjects([image.filePath]);
-    return { deleted: true, deletedObjects: result.deleted, failedObjects: result.failed };
+    return {
+      deleted: true,
+      deletedObjects: result.deleted,
+      failedObjects: result.failed,
+      failedKeys: result.failedKeys,
+    };
   }
 
   async getImageStream(
