@@ -1,0 +1,51 @@
+:root {
+  color-scheme: light;
+
+  --bg: #f5f2ec;
+  --surface: #ffffff;
+  --surface-2: #ece7dd;
+
+  --border: #d6d0c4;
+  --border-strong: #8a8478;
+
+  --text: #1c1b18;
+  --text-muted: #5a564d;
+  --placeholder: #6b665b;
+  --disabled: #746e62;
+
+  --accent: #1f4d46;
+  --accent-hover: #173c36;
+  --accent-soft: #e3eeea;
+  --on-accent: #ffffff;
+
+  --success: #2e6b3f;
+  --warning: #8a5a00;
+  --danger: #a3241c;
+  --danger-hover: #7e1b15;
+  --danger-bg: #fbeae8;
+
+  --focus: #1f4d46;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --shadow: 0 1px 2px rgba(28, 27, 24, 0.08);
+  --shadow-lg: 0 16px 40px rgba(28, 27, 24, 0.22);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --font-serif: Georgia, 'Times New Roman', Times, serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono',
+    monospace;
+
+  --content-max: 1280px;
+  --sidebar-width: 264px;
+}
