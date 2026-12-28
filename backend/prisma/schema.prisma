@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model CollectionType {
+  id          Int                  @id @default(autoincrement())
+  name        String
+  description String?
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  fields      FieldDefinition[]
+  imageViews  CollectionImageView[]
+  items       Item[]
+
+  @@unique([name])
+  @@map("collection_types")
+}
+
+model FieldDefinition {
+  id               Int            @id @default(autoincrement())
+  collectionTypeId Int            @map("collection_type_id")
+  name             String
+  fieldType        String         @map("field_type")
+  required         Boolean        @default(false)
+  options          Json?
+  defaultValue     Json?          @map("default_value")
+  position         Int            @default(0)
+  isSystem         Boolean        @default(false) @map("is_system")
+  systemKey        String?        @map("system_key")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  collectionType   CollectionType @relation(fields: [collectionTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([collectionTypeId, name])
+  @@index([collectionTypeId, position, id])
+  @@map("field_definitions")
+}
+
+model CollectionImageView {
+  id               Int            @id @default(autoincrement())
+  collectionTypeId Int            @map("collection_type_id")
+  name             String
+  position         Int            @default(0)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  collectionType   CollectionType @relation(fields: [collectionTypeId], references: [id], onDelete: Cascade)
+  itemImages       ItemImage[]
+
+  @@unique([collectionTypeId, name])
+  @@index([collectionTypeId, position, id])
+  @@map("collection_image_views")
+}
+
+model Item {
+  id               Int              @id @default(autoincrement())
+  collectionTypeId Int              @map("collection_type_id")
+  name             String
+  quantity         Int              @default(1)
+  customData       Json             @default("{}") @map("custom_data")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  collectionType   CollectionType   @relation(fields: [collectionTypeId], references: [id], onDelete: Restrict)
+  images           ItemImage[]
+  tags             ItemTag[]
+
+  @@index([collectionTypeId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([collectionTypeId, name])
+  @@map("items")
+}
+
+model ItemImage {
+  id           Int                 @id @default(autoincrement())
+  itemId       Int                 @map("item_id")
+  imageViewId  Int                 @map("image_view_id")
+  filePath     String              @unique @map("file_path")
+  mimeType     String              @map("mime_type")
+  sizeBytes    Int                 @map("size_bytes")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  item         Item                @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  imageView    CollectionImageView @relation(fields: [imageViewId], references: [id], onDelete: Restrict)
+
+  @@unique([itemId, imageViewId])
+  @@index([itemId])
+  @@map("item_images")
+}
+
+model Tag {
+  id        Int       @id @default(autoincrement())
+  name      String
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  items     ItemTag[]
+
+  @@index([name])
+  @@map("tags")
+}
+
+model ItemTag {
+  itemId Int  @map("item_id")
+  tagId  Int  @map("tag_id")
+  item   Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, tagId])
+  @@index([tagId, itemId])
+  @@map("item_tags")
+}
