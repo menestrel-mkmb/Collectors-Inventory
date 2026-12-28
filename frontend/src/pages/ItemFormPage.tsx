@@ -297,6 +297,11 @@ export function ItemFormPage({ mode }: { mode: 'create' | 'edit' }) {
   };
 
   const discardNewImage = (viewId: number) => {
+    const input = document.getElementById(`view-file-${viewId}`) as HTMLInputElement | null;
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
     setUploads((current) => {
       const entry = current[viewId];
       if (entry) URL.revokeObjectURL(entry.url);
@@ -304,8 +309,6 @@ export function ItemFormPage({ mode }: { mode: 'create' | 'edit' }) {
       delete next[viewId];
       return next;
     });
-    const input = document.getElementById(`view-file-${viewId}`) as HTMLInputElement | null;
-    if (input) input.value = '';
     clearError(`view-${viewId}`);
     setFileErrors((current) => {
       const next = { ...current };
@@ -313,6 +316,20 @@ export function ItemFormPage({ mode }: { mode: 'create' | 'edit' }) {
       return next;
     });
     setDirty(true);
+  };
+
+  const keepCurrentImage = (viewId: number) => {
+    const input = document.getElementById(`view-file-${viewId}`) as HTMLInputElement | null;
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+    clearError(`view-${viewId}`);
+    setFileErrors((current) => {
+      const next = { ...current };
+      delete next[viewId];
+      return next;
+    });
   };
 
   const validate = (): Record<string, string> => {
@@ -839,6 +856,9 @@ export function ItemFormPage({ mode }: { mode: 'create' | 'edit' }) {
                         aria-describedby={describedBy}
                         onChange={(event) => {
                           const file = event.target.files?.[0] ?? null;
+                          if (file && validateFile(file)) {
+                            event.target.value = '';
+                          }
                           handleFileChange(view.id, file);
                         }}
                       />
@@ -858,6 +878,19 @@ export function ItemFormPage({ mode }: { mode: 'create' | 'edit' }) {
                         <p id={`view-error-${view.id}`} className="field-error" role="alert">
                           {error}
                         </p>
+                      )}
+                      {fileErrors[view.id] && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => keepCurrentImage(view.id)}
+                        >
+                          {upload
+                            ? 'Manter imagem selecionada'
+                            : existing
+                              ? 'Manter imagem atual'
+                              : 'Limpar seleção'}
+                        </button>
                       )}
                       {pending && (
                         <p className="notice-inline">

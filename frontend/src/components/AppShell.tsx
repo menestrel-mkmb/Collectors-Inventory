@@ -9,6 +9,7 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
 
   const params = new URLSearchParams(location.search);
   const activeTypeParam = params.get('tipo');
@@ -40,24 +41,39 @@ export function AppShell() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    const timer = window.setTimeout(() => {
+    const focusMainHeading = () => {
+      if (document.activeElement !== document.body) return;
       const heading = document.querySelector<HTMLElement>('main h1');
       if (heading) {
         if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
         heading.focus({ preventScroll: true });
       }
-    }, 30);
+    };
+    const timer = window.setTimeout(focusMainHeading, 30);
+    const main = document.getElementById('main-content');
+    const observer =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => focusMainHeading())
+        : null;
+    if (observer && main) {
+      observer.observe(main, { childList: true, subtree: true, characterData: true });
+    }
+    const stopObserverTimer = window.setTimeout(() => observer?.disconnect(), 2500);
     const announceTimer = window.setTimeout(() => {
       setAnnouncement(document.title);
     }, 180);
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(stopObserverTimer);
       window.clearTimeout(announceTimer);
+      observer?.disconnect();
     };
   }, [location.pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;
+    const first = sidebarRef.current?.querySelector<HTMLElement>('a, button');
+    first?.focus();
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setMenuOpen(false);
@@ -93,7 +109,11 @@ export function AppShell() {
           </Link>
         </header>
 
-        <aside id="app-sidebar" className={`sidebar ${menuOpen ? 'is-open' : ''}`}>
+        <aside
+          ref={sidebarRef}
+          id="app-sidebar"
+          className={`sidebar ${menuOpen ? 'is-open' : ''}`}
+        >
           <div className="brand-block">
             <Link to="/itens" className="brand-link">
               <span className="brand-mark" aria-hidden="true">

@@ -9,6 +9,8 @@ interface ModalProps {
   footer?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  preventDismiss?: boolean;
+  describeBody?: boolean;
 }
 
 export function Modal({
@@ -20,11 +22,14 @@ export function Modal({
   footer,
   size = 'md',
   className = '',
+  preventDismiss = false,
+  describeBody = false,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const titleId = useId();
   const descriptionId = useId();
+  const bodyId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -71,13 +76,13 @@ export function Modal({
       ref={dialogRef}
       className={`modal modal-${size} ${className}`.trim()}
       aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={description ? descriptionId : describeBody ? bodyId : undefined}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!preventDismiss) onClose();
       }}
       onClick={(event) => {
-        if (event.target === dialogRef.current) onClose();
+        if (event.target === dialogRef.current && !preventDismiss) onClose();
       }}
     >
       {open && (
@@ -97,12 +102,16 @@ export function Modal({
               type="button"
               className="icon-btn modal-close"
               aria-label="Fechar diálogo"
+              disabled={preventDismiss}
+              title={preventDismiss ? 'Salve ou use Cancelar para fechar' : undefined}
               onClick={onClose}
             >
               ×
             </button>
           </div>
-          <div className="modal-body">{children}</div>
+          <div className="modal-body" id={bodyId}>
+            {children}
+          </div>
           {footer && <div className="modal-footer">{footer}</div>}
         </div>
       )}

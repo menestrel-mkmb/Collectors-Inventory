@@ -401,7 +401,7 @@ export function TypeEditorPage() {
         <a href="#zona-risco">Zona de risco</a>
       </nav>
 
-      <section className="card section-card" aria-labelledby="dados-heading">
+      <section id="dados" className="card section-card" aria-labelledby="dados-heading">
         <div className="section-heading-row">
           <div>
             <h2 id="dados-heading">Dados do tipo</h2>
@@ -460,7 +460,7 @@ export function TypeEditorPage() {
         </form>
       </section>
 
-      <section className="card section-card" aria-labelledby="fields-heading">
+      <section id="campos" className="card section-card" aria-labelledby="fields-heading">
         <div className="section-heading-row">
           <div>
             <h2 id="fields-heading" tabIndex={-1}>
@@ -546,7 +546,7 @@ export function TypeEditorPage() {
         </ol>
       </section>
 
-      <section className="card section-card" aria-labelledby="views-heading">
+      <section id="imagens" className="card section-card" aria-labelledby="views-heading">
         <div className="section-heading-row">
           <div>
             <h2 id="views-heading" tabIndex={-1}>
@@ -637,10 +637,10 @@ export function TypeEditorPage() {
         </ol>
       </section>
 
-      <section className="card section-card danger-zone" aria-labelledby="zona-risco">
+      <section id="zona-risco" className="card section-card danger-zone" aria-labelledby="zona-risco-heading">
         <div className="section-heading-row">
           <div>
-            <h2 id="zona-risco">Zona de risco</h2>
+            <h2 id="zona-risco-heading">Zona de risco</h2>
             <p className="muted">
               A exclusão de um tipo é permanente e não há lixeira ou desfazer.
             </p>
@@ -707,6 +707,7 @@ export function TypeEditorPage() {
         title={viewModal.mode === 'edit' ? 'Renomear view' : 'Nova view de imagem'}
         description="Exemplos: Capa, Frente, Verso, Foto principal."
         size="sm"
+        preventDismiss={viewModal.open && viewName !== (viewModal.view?.name ?? '')}
         footer={
           <>
             <button
@@ -778,6 +779,7 @@ export function TypeEditorPage() {
         }}
         title={`Excluir tipo "${type.name}" e seus itens?`}
         size="sm"
+        preventDismiss={forceInput !== ''}
         footer={
           <>
             <button

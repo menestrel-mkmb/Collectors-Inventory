@@ -158,6 +158,7 @@ export function TypesPage() {
         }}
         title="Novo tipo de coleção"
         description="Os campos Nome e Estado de Conservação e a view Principal são criados automaticamente."
+        preventDismiss={name.trim() !== '' || description.trim() !== ''}
         footer={
           <>
             <button

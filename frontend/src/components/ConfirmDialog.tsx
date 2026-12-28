@@ -44,6 +44,7 @@ export function ConfirmDialog({
       }}
       title={title}
       size="sm"
+      describeBody
       footer={
         <>
           <button

@@ -43,6 +43,7 @@ export function FieldFormModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   const isEdit = mode === 'edit' && field !== null;
   const isSystem = Boolean(field?.isSystem);
@@ -52,6 +53,7 @@ export function FieldFormModal({
 
   useEffect(() => {
     if (!open) return;
+    setDirty(false);
     setErrors({});
     setFormError(null);
     if (mode === 'edit' && field) {
@@ -74,6 +76,7 @@ export function FieldFormModal({
   }, [open, mode, field]);
 
   const changeType = (next: FieldType) => {
+    setDirty(true);
     setFieldType(next);
     setErrors({});
     setDefaultValue('');
@@ -85,6 +88,7 @@ export function FieldFormModal({
   };
 
   const addOption = () => {
+    setDirty(true);
     setOptions((current) => [
       ...current,
       {
@@ -96,12 +100,14 @@ export function FieldFormModal({
   };
 
   const updateOption = (key: number, label: string) => {
+    setDirty(true);
     setOptions((current) =>
       current.map((option) => (option.key === key ? { ...option, label } : option)),
     );
   };
 
   const removeOption = (key: number) => {
+    setDirty(true);
     setOptions((current) => {
       const removed = current.find((option) => option.key === key);
       if (removed && defaultValue === removed.id) setDefaultValue('');
@@ -248,6 +254,7 @@ export function FieldFormModal({
           : undefined
       }
       size="lg"
+      preventDismiss={dirty}
       footer={
         <>
           <button
@@ -284,7 +291,10 @@ export function FieldFormModal({
               data-autofocus={!isSystem ? true : undefined}
               aria-invalid={errors.name ? true : undefined}
               aria-describedby={errors.name ? 'field-name-error' : undefined}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setDirty(true);
+                setName(event.target.value);
+              }}
             />
             {errors.name && (
               <p id="field-name-error" className="field-error" role="alert">
@@ -323,7 +333,10 @@ export function FieldFormModal({
               type="checkbox"
               checked={required}
               disabled={isSystem}
-              onChange={(event) => setRequired(event.target.checked)}
+              onChange={(event) => {
+                setDirty(true);
+                setRequired(event.target.checked);
+              }}
             />
             <span>Campo obrigatório</span>
           </label>
@@ -385,7 +398,10 @@ export function FieldFormModal({
                 id="field-default"
                 className="input"
                 value={defaultValue}
-                onChange={(event) => setDefaultValue(event.target.value)}
+                onChange={(event) => {
+                  setDirty(true);
+                  setDefaultValue(event.target.value);
+                }}
               >
                 <option value="">Sem valor padrão</option>
                 <option value="true">Sim</option>
@@ -401,7 +417,10 @@ export function FieldFormModal({
                 id="field-default"
                 className="input"
                 value={defaultValue}
-                onChange={(event) => setDefaultValue(event.target.value)}
+                onChange={(event) => {
+                  setDirty(true);
+                  setDefaultValue(event.target.value);
+                }}
               >
                 <option value="">Sem valor padrão</option>
                 {selectableOptions.map((option) => (
@@ -430,7 +449,10 @@ export function FieldFormModal({
                       : undefined
                 }
                 value={defaultValue}
-                onChange={(event) => setDefaultValue(event.target.value)}
+                onChange={(event) => {
+                  setDirty(true);
+                  setDefaultValue(event.target.value);
+                }}
               />
               {(effectiveType === 'integer' || effectiveType === 'decimal') && (
                 <p className="field-hint">Use ponto ou vírgula para decimais (ex.: 9.8).</p>

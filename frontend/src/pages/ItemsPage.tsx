@@ -1,5 +1,5 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, ApiClientError, errorMessage, notifyTypesChanged } from '../api/client';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FilterDialog } from '../components/FilterDialog';
@@ -24,10 +24,11 @@ function focusItemsHeading(): void {
 interface ItemCardProps {
   item: Item;
   conservation: string | null;
+  from: string;
   onDelete: (item: Item) => void;
 }
 
-function ItemCard({ item, conservation, onDelete }: ItemCardProps) {
+function ItemCard({ item, conservation, from, onDelete }: ItemCardProps) {
   const visibleTags = item.tags.slice(0, 3);
   const extraTags = item.tags.slice(3);
   const editLink = `/itens/${item.id}/editar`;
@@ -45,7 +46,9 @@ function ItemCard({ item, conservation, onDelete }: ItemCardProps) {
       <div className="item-card-body">
         <div className="item-card-heading">
           <h2 className="item-card-title">
-            <Link to={editLink}>{item.name}</Link>
+            <Link to={editLink} state={{ from }}>
+              {item.name}
+            </Link>
           </h2>
           <span className="quantity-pill" aria-label={`Quantidade: ${item.quantity}`}>
             ×{item.quantity}
@@ -75,7 +78,12 @@ function ItemCard({ item, conservation, onDelete }: ItemCardProps) {
           </div>
         )}
         <div className="item-card-actions">
-          <Link to={editLink} className="btn btn-secondary btn-sm" aria-label={`Editar ${item.name}`}>
+          <Link
+            to={editLink}
+            state={{ from }}
+            className="btn btn-secondary btn-sm"
+            aria-label={`Editar ${item.name}`}
+          >
             Editar
           </Link>
           <button
@@ -94,7 +102,11 @@ function ItemCard({ item, conservation, onDelete }: ItemCardProps) {
 
 export function ItemsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const { pushToast } = useToast();
+  const filtersButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const listFrom = `${location.pathname}${location.search}`;
 
   const typeParam = searchParams.get('tipo');
   const qParam = searchParams.get('q') ?? '';
@@ -242,6 +254,7 @@ export function ItemsPage() {
   const removeFilter = (index: number) => {
     const current = parsedFilters ?? [];
     applyFilters(current.filter((_, idx) => idx !== index));
+    window.setTimeout(() => filtersButtonRef.current?.focus(), 0);
   };
 
   const changeType = (newTypeId: string) => {
@@ -460,6 +473,7 @@ export function ItemsPage() {
           </label>
           <div className="search-row">
             <input
+              ref={searchInputRef}
               id="items-search"
               className="input"
               type="search"
@@ -480,6 +494,7 @@ export function ItemsPage() {
                     next.delete('q');
                     next.delete('page');
                   });
+                  window.setTimeout(() => searchInputRef.current?.focus(), 0);
                 }}
               >
                 Limpar busca
@@ -489,6 +504,7 @@ export function ItemsPage() {
         </form>
         <div className="toolbar-actions">
           <button
+            ref={filtersButtonRef}
             type="button"
             className="btn btn-secondary"
             onClick={() => setFilterOpen(true)}
@@ -595,6 +611,7 @@ export function ItemsPage() {
                 key={item.id}
                 item={item}
                 conservation={type ? conservationLabel(type, item) : null}
+                from={listFrom}
                 onDelete={setItemToDelete}
               />
             ))}

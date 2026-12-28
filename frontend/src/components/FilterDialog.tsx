@@ -18,12 +18,15 @@ interface FilterDialogProps {
   onApply: (filters: FilterCondition[]) => void;
 }
 
+type ErrorPart = 'field' | 'op' | 'value';
+
 interface DraftRow {
   key: number;
   fieldId: number | '';
   op: FilterOp;
   value: string | string[];
   error?: string;
+  errorPart?: ErrorPart;
 }
 
 let rowKeySeq = 1;
@@ -40,17 +43,24 @@ function isRealDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
-function toDraft(row: DraftRow, fields: FieldDefinition[]): FilterCondition | { error: string } {
-  if (row.fieldId === '') return { error: 'Escolha um campo.' };
+function toDraft(
+  row: DraftRow,
+  fields: FieldDefinition[],
+): FilterCondition | { error: string; part: ErrorPart } {
+  if (row.fieldId === '') return { error: 'Escolha um campo.', part: 'field' };
   const field = fields.find((candidate) => candidate.id === row.fieldId);
-  if (!field) return { error: 'Campo inválido.' };
+  if (!field) return { error: 'Campo inválido.', part: 'field' };
   const allowOps = opsForField(field);
-  if (!allowOps.includes(row.op)) return { error: 'Operador inválido para este campo.' };
+  if (!allowOps.includes(row.op)) {
+    return { error: 'Operador inválido para este campo.', part: 'op' };
+  }
 
   if (row.op === 'in') {
     if (field.fieldType === 'select') {
       const list = Array.isArray(row.value) ? row.value : [];
-      if (list.length === 0) return { error: 'Selecione ao menos uma opção.' };
+      if (list.length === 0) {
+        return { error: 'Selecione ao menos uma opção.', part: 'value' };
+      }
       return { fieldId: field.id, op: 'in', value: list };
     }
     const raw = typeof row.value === 'string' ? row.value : '';
@@ -58,14 +68,16 @@ function toDraft(row: DraftRow, fields: FieldDefinition[]): FilterCondition | { 
       .split(',')
       .map((part) => part.trim())
       .filter((part) => part.length > 0);
-    if (parts.length === 0) return { error: 'Informe ao menos um valor separado por vírgula.' };
-    if (parts.length > 100) return { error: 'Máximo de 100 valores.' };
+    if (parts.length === 0) {
+      return { error: 'Informe ao menos um valor separado por vírgula.', part: 'value' };
+    }
+    if (parts.length > 100) return { error: 'Máximo de 100 valores.', part: 'value' };
     if (field.fieldType === 'integer' || field.fieldType === 'decimal') {
       const numbers: number[] = [];
       for (const part of parts) {
         const parsed = parseLocaleNumber(part);
         if (parsed === null || (field.fieldType === 'integer' && !Number.isInteger(parsed))) {
-          return { error: 'Informe números válidos separados por vírgula.' };
+          return { error: 'Informe números válidos separados por vírgula.', part: 'value' };
         }
         numbers.push(parsed);
       }
@@ -73,7 +85,7 @@ function toDraft(row: DraftRow, fields: FieldDefinition[]): FilterCondition | { 
     }
     if (field.fieldType === 'date') {
       if (parts.some((part) => !isRealDate(part))) {
-        return { error: 'Informe datas válidas no formato AAAA-MM-DD.' };
+        return { error: 'Informe datas válidas no formato AAAA-MM-DD.', part: 'value' };
       }
       return { fieldId: field.id, op: 'in', value: parts };
     }
@@ -83,30 +95,36 @@ function toDraft(row: DraftRow, fields: FieldDefinition[]): FilterCondition | { 
   const rawValue = typeof row.value === 'string' ? row.value : '';
   if (row.op === 'contains' && field.fieldType === 'tags') {
     const tagId = Number(rawValue);
-    if (!Number.isInteger(tagId) || tagId <= 0) return { error: 'Selecione uma tag.' };
+    if (!Number.isInteger(tagId) || tagId <= 0) {
+      return { error: 'Selecione uma tag.', part: 'value' };
+    }
     return { fieldId: field.id, op: 'contains', value: tagId };
   }
 
-  if (rawValue.trim() === '') return { error: 'Informe um valor.' };
+  if (rawValue.trim() === '') return { error: 'Informe um valor.', part: 'value' };
 
   if (field.fieldType === 'boolean') {
-    if (rawValue !== 'true' && rawValue !== 'false') return { error: 'Escolha Sim ou Não.' };
+    if (rawValue !== 'true' && rawValue !== 'false') {
+      return { error: 'Escolha Sim ou Não.', part: 'value' };
+    }
     return { fieldId: field.id, op: 'eq', value: rawValue === 'true' };
   }
   if (field.fieldType === 'integer' || field.fieldType === 'decimal') {
     const parsed = parseLocaleNumber(rawValue);
     if (parsed === null || (field.fieldType === 'integer' && !Number.isInteger(parsed))) {
-      return { error: 'Informe um número válido.' };
+      return { error: 'Informe um número válido.', part: 'value' };
     }
     return { fieldId: field.id, op: row.op, value: parsed };
   }
   if (field.fieldType === 'date') {
-    if (!isRealDate(rawValue)) return { error: 'Informe uma data válida (AAAA-MM-DD).' };
+    if (!isRealDate(rawValue)) {
+      return { error: 'Informe uma data válida (AAAA-MM-DD).', part: 'value' };
+    }
     return { fieldId: field.id, op: row.op, value: rawValue };
   }
   if (field.fieldType === 'select') {
     const valid = selectOptions(field).some((option) => option.id === rawValue);
-    if (!valid) return { error: 'Selecione uma opção válida.' };
+    if (!valid) return { error: 'Selecione uma opção válida.', part: 'value' };
     return { fieldId: field.id, op: row.op, value: rawValue };
   }
   return { fieldId: field.id, op: row.op, value: rawValue };
@@ -167,7 +185,9 @@ export function FilterDialog({
 
   const updateRow = (key: number, patch: Partial<DraftRow>) => {
     setRows((current) =>
-      current.map((row) => (row.key === key ? { ...row, ...patch, error: undefined } : row)),
+      current.map((row) =>
+        row.key === key ? { ...row, ...patch, error: undefined, errorPart: undefined } : row,
+      ),
     );
   };
 
@@ -194,20 +214,46 @@ export function FilterDialog({
 
   const handleApply = () => {
     const converted: FilterCondition[] = [];
-    const errors: Record<number, string> = {};
+    const errors: Record<number, { error: string; errorPart: ErrorPart }> = {};
+    let firstInvalidKey: number | null = null;
+    let firstInvalidPart: ErrorPart = 'value';
     for (const row of rows) {
       const result = toDraft(row, filterableFields);
       if ('error' in result) {
-        errors[row.key] = result.error;
+        const field = filterableFields.find((candidate) => candidate.id === row.fieldId);
+        const prefix = field ? `${field.name}: ` : '';
+        errors[row.key] = { error: `${prefix}${result.error}`, errorPart: result.part };
+        if (firstInvalidKey === null) {
+          firstInvalidKey = row.key;
+          firstInvalidPart = result.part;
+        }
       } else {
         converted.push(result);
       }
     }
     if (Object.keys(errors).length > 0) {
       setRows((current) =>
-        current.map((row) => (errors[row.key] ? { ...row, error: errors[row.key] } : row)),
+        current.map((row) =>
+          errors[row.key]
+            ? { ...row, error: errors[row.key].error, errorPart: errors[row.key].errorPart }
+            : row,
+        ),
       );
       setFormError('Corrija os filtros destacados antes de aplicar.');
+      window.setTimeout(() => {
+        if (firstInvalidKey === null) return;
+        const inputId = `${baseId}-${firstInvalidKey}`;
+        const target =
+          document.getElementById(`${inputId}-${firstInvalidPart}`) ??
+          document.getElementById(`${inputId}-value`) ??
+          document.getElementById(`${inputId}-field`);
+        if (target) {
+          if (typeof target.scrollIntoView === 'function') {
+            target.scrollIntoView({ block: 'center' });
+          }
+          target.focus();
+        }
+      }, 0);
       return;
     }
     setFormError(null);
@@ -255,6 +301,8 @@ export function FilterDialog({
                     id={`${inputId}-field`}
                     className="input"
                     value={row.fieldId === '' ? '' : String(row.fieldId)}
+                    aria-invalid={row.errorPart === 'field' ? true : undefined}
+                    aria-describedby={row.errorPart === 'field' ? `${inputId}-error` : undefined}
                     onChange={(event) => changeField(row, event.target.value)}
                   >
                     <option value="">Selecione…</option>
@@ -272,6 +320,8 @@ export function FilterDialog({
                     className="input"
                     value={row.op}
                     disabled={!field}
+                    aria-invalid={row.errorPart === 'op' ? true : undefined}
+                    aria-describedby={row.errorPart === 'op' ? `${inputId}-error` : undefined}
                     onChange={(event) => changeOp(row, event.target.value as FilterOp)}
                   >
                     {ops.map((op) => (
@@ -286,7 +336,15 @@ export function FilterDialog({
                   {!field ? (
                     <input id={`${inputId}-value`} className="input" disabled placeholder="Escolha o campo" />
                   ) : row.op === 'in' && field.fieldType === 'select' ? (
-                    <div className="checkbox-list" role="group" aria-label="Valores">
+                    <div
+                      id={`${inputId}-value`}
+                      tabIndex={-1}
+                      className="checkbox-list"
+                      role="group"
+                      aria-label="Valores"
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
+                    >
                       {selectOptions(field).map((option) => {
                         const selected = Array.isArray(row.value) ? row.value : [];
                         const checked = selected.includes(option.id);
@@ -313,6 +371,8 @@ export function FilterDialog({
                       id={`${inputId}-value`}
                       className="input"
                       value={typeof row.value === 'string' ? row.value : ''}
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
                       onChange={(event) => updateRow(row.key, { value: event.target.value })}
                     >
                       <option value="">Selecione uma tag…</option>
@@ -327,6 +387,8 @@ export function FilterDialog({
                       id={`${inputId}-value`}
                       className="input"
                       value={typeof row.value === 'string' ? row.value : ''}
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
                       onChange={(event) => updateRow(row.key, { value: event.target.value })}
                     >
                       <option value="">Selecione…</option>
@@ -338,6 +400,8 @@ export function FilterDialog({
                       id={`${inputId}-value`}
                       className="input"
                       value={typeof row.value === 'string' ? row.value : ''}
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
                       onChange={(event) => updateRow(row.key, { value: event.target.value })}
                     >
                       <option value="">Selecione…</option>
@@ -354,6 +418,8 @@ export function FilterDialog({
                       type={row.op === 'in' ? 'text' : 'date'}
                       placeholder={row.op === 'in' ? 'AAAA-MM-DD, AAAA-MM-DD' : undefined}
                       value={typeof row.value === 'string' ? row.value : ''}
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
                       onChange={(event) => updateRow(row.key, { value: event.target.value })}
                     />
                   ) : (
@@ -374,6 +440,8 @@ export function FilterDialog({
                           : undefined
                       }
                       value={typeof row.value === 'string' ? row.value : ''}
+                      aria-invalid={row.errorPart === 'value' ? true : undefined}
+                      aria-describedby={row.errorPart === 'value' ? `${inputId}-error` : undefined}
                       onChange={(event) => updateRow(row.key, { value: event.target.value })}
                     />
                   )}
@@ -387,7 +455,11 @@ export function FilterDialog({
                   ×
                 </button>
                 {row.error && (
-                  <p className="field-error filter-row-error" role="alert">
+                  <p
+                    id={`${inputId}-error`}
+                    className="field-error filter-row-error"
+                    role="alert"
+                  >
                     {row.error}
                   </p>
                 )}

@@ -31,7 +31,7 @@ export function CreatableTagInput({
   const [tags, setTags] = useState<Tag[]>([]);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tagsLoading, setTagsLoading] = useState(true);
@@ -82,13 +82,17 @@ export function CreatableTagInput({
   }, [tags, selected, normalizedQuery]);
 
   useEffect(() => {
-    setActiveIndex((index) => Math.min(index, Math.max(0, options.length - 1)));
+    setActiveIndex((index) => {
+      if (index < 0) return -1;
+      return Math.min(index, Math.max(0, options.length - 1));
+    });
   }, [options.length]);
 
   const addTag = (tagId: number) => {
     if (!selected.has(tagId)) onChange([...value, tagId]);
     setQuery('');
     setOpen(false);
+    setActiveIndex(-1);
     setError(null);
     inputRef.current?.focus();
   };
@@ -141,17 +145,23 @@ export function CreatableTagInput({
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      setOpen(true);
-      if (options.length > 0) setActiveIndex((index) => (index + 1) % options.length);
+      if (!open) {
+        setOpen(true);
+        setActiveIndex(0);
+      } else if (options.length > 0) {
+        setActiveIndex((index) => (index < 0 ? 0 : (index + 1) % options.length));
+      }
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setOpen(true);
       if (options.length > 0) {
-        setActiveIndex((index) => (index - 1 + options.length) % options.length);
+        setActiveIndex((index) =>
+          index < 0 ? options.length - 1 : (index - 1 + options.length) % options.length,
+        );
       }
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      if (open && options[activeIndex]) {
+      if (open && activeIndex >= 0 && options[activeIndex]) {
         void selectOption(options[activeIndex]);
       } else if (normalizedQuery !== '') {
         const lower = normalizedQuery.toLowerCase();
@@ -164,6 +174,7 @@ export function CreatableTagInput({
       }
     } else if (event.key === 'Escape') {
       setOpen(false);
+      setActiveIndex(-1);
     } else if (event.key === 'Backspace' && query === '' && value.length > 0) {
       onChange(value.slice(0, -1));
       inputRef.current?.focus();
@@ -176,7 +187,7 @@ export function CreatableTagInput({
   };
 
   const listboxId = `${id}-listbox`;
-  const activeOption = open && options[activeIndex] ? options[activeIndex] : null;
+  const activeOption = open && activeIndex >= 0 ? options[activeIndex] : null;
   const expanded = open && options.length > 0;
 
   return (
@@ -225,7 +236,7 @@ export function CreatableTagInput({
           onChange={(event) => {
             setQuery(event.target.value);
             setOpen(true);
-            setActiveIndex(0);
+            setActiveIndex(-1);
           }}
           onKeyDown={handleKeyDown}
           onBlur={() => {
