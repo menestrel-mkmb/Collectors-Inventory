@@ -1,32 +1,149 @@
 # Collector Inventory
 
-Sistema de inventário para colecionador: CRUD de itens organizados por **tipo de coleção** (HQ, Moedas etc.), com **campos customizáveis** definidos por template. Uso **offline e single-user**.
+Sistema de inventário para colecionador: CRUD de itens organizados por **tipo de coleção** (HQ, Moedas, Cédulas etc.), com **campos customizáveis** definidos por template. Uso **offline e single-user**.
 
-Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing/).
+Este repositório contém o **MVP funcional** em Docker Compose: API NestJS + PostgreSQL + MinIO + interface React/Vite servida por nginx.
+
+## Como rodar (Docker Compose)
+
+Pré-requisitos: Docker e Docker Compose v2.
+
+```bash
+cp .env.example .env   # ajuste as credenciais locais se quiser
+docker compose up -d --build
+```
+
+Depois abra **http://127.0.0.1:8080**.
+
+- Apenas o `front` é publicado no host, em `127.0.0.1:8080` (loopback). `db`, `storage` e `back` ficam isolados na rede interna do projeto `collector_inventory` — nada é exposto na rede local/LAN.
+- Volumes próprios do projeto: `collector_inventory_pgdata` e `collector_inventory_minio_data`. O compose não toca em containers/volumes de outros projetos.
+- O `back` aguarda `db` e `storage` saudáveis, aplica as migrations Prisma e garante o bucket `item-images`.
+- Healthcheck público: `curl http://127.0.0.1:8080/api/health` → `{"status":"ok","db":"ok","storage":"ok"}`.
+
+Comandos úteis:
+
+```bash
+docker compose ps
+docker compose logs -f back
+docker compose exec db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"   # credenciais do .env
+docker compose exec storage ls /bitnami/minio/data
+docker compose down        # para os serviços; preserva os volumes
+```
+
+> `docker compose down -v` apaga os volumes `pgdata` e `minio_data` deste projeto (perda total dos dados). Só use se quiser zerar o ambiente.
+
+## O que está implementado no MVP
+
+- **Tipos de coleção**: CRUD com nome único, descrição e editor de template. Ao criar, semeia em transação os campos de sistema **Nome** (`text`, posição 0) e **Estado de Conservação** (`select`, posição 1, default `good`, escala Mint…Poor) e a view de imagem **Principal**. Exclusão é bloqueada se houver itens, com exclusão forçada explícita (cascata em itens, valores, imagens e objetos no bucket).
+- **Campos customizáveis**: `text`, `textarea`, `integer`, `decimal`, `date`, `boolean`, `select` (opções `{id,label}`), `tags`, `url`. Tipo é imutável após criação; campos de sistema têm regras de bloqueio; remover opção de `select` em uso é bloqueado; excluir campo remove os valores em cascata (avisando a contagem).
+- **Views de imagem**: cada tipo tem de 1 a 10 views; cada item exige exatamente uma imagem por view (JPG/PNG/WebP por magic bytes, até 10 MB). Upload/substituição via API/MinIO; imagens são servidas por streaming da API com ETag/304. Bucket privado, sem expor MinIO ao browser. Views com imagens não podem ser excluídas; adicionar view nova deixa itens existentes com imagem pendente até a edição.
+- **Itens**: CRUD com `name` denormalizado, `quantity` inteiro ≥ 1 e `custom_data` JSONB com chave = id do campo. `POST`/`PUT` aceitam JSON ou `multipart/form-data` (`payload` + arquivos `image_<viewId>`) validando o template inteiro. Modal de criação/edição dinâmico, upload por view, tags com autocomplete e criação inline, guarda de alterações não salvas.
+- **Busca e filtros dinâmicos**: `GET /api/items` com `collectionTypeId` obrigatório, busca `q`, filtros JSON `[{fieldId, op, value}]` (`eq`, `contains`, `in`, `gte`, `lte` conforme o tipo), paginação determinística, `totalItems` e `totalQuantity` (`SUM(quantity)`) no mesmo `WHERE`. SQL sempre parametrizado; GIN em `custom_data`.
+- **Tags**: globais, únicas case-insensitive, com índice `item_tags` sincronizado na transação do item/campo. Endpoints de associação avulsa em `/api/items/:id/tags`.
+- **Exclusões**: item remove imagens do bucket e associações; campo remove valores; tipo força remove apenas as chaves dos itens daquele tipo (nunca prefixo global).
+- **Interface**: rotas `/itens`, `/itens/novo`, `/itens/:id/editar`, `/tipos`, `/tipos/:id`; tema claro "ficha de catálogo", responsiva (320px→desktop), WCAG 2.2 AA (foco visível, diálogos nativos acessíveis, erros com resumo e vínculo, live regions, alvos de toque, zoom/reflow).
+- **Operação**: logs estruturados com `requestId` e rotação (`json-file` 10MB×3), healthcheck com timeout, proteção de origem (`Origin` não local → `403`), headers de segurança/CSP no nginx, erros 413/502 do proxy em JSON, imagens base fixadas por digest e lockfiles commitados.
+
+### Limites e decisões conhecidas
+
+- Sem autenticação/multiusuário (single-user local; só loopback publicado).
+- Sem conferência de contagem, status de verificação, timeline/histórico ou valor de mercado (fora do escopo do MVP).
+- Tags criadas inline permanecem globais se o item for cancelado; não há tela de administração de tags.
+- Backup automático não faz parte do MVP; use o runbook abaixo.
+- A imagem oficial `minio/minio` não está disponível no Docker Hub; o compose usa `bitnamilegacy/minio` (MinIO 2025.5.24) fixado por digest. MinIO Community é AGPLv3 — relevante apenas se o app for redistribuído.
+- O frontend usa React + TypeScript + Vite (decisão tomada no planejamento com os times; o README original deixava o framework em aberto).
+
+## Uso rápido da interface
+
+1. Abra `http://127.0.0.1:8080` → clique em **Criar tipo de coleção** e informe nome/descrição (ex.: `HQ`).
+2. No editor do tipo, ajuste campos (ex.: `Distribuidora` como `select` com opções Marvel/DC, `Ano` como `integer`, `Super-heróis` como `tags`), renomeie a view `Principal` para `Capa` e adicione `Verso`.
+3. Em **Ver itens**, clique em **Cadastrar primeiro item**, preencha o formulário dinâmico, envie uma imagem para cada view e salve.
+4. Na lista, use busca, **Filtros**, chips removíveis e paginação; **Editar** altera campos/imagens; **Excluir** remove o item e seus arquivos.
+5. Em **Tipos de coleção → Zona de risco** é possível excluir o tipo (com confirmação digitada quando há itens).
+
+## API
+
+Prefixo `/api`, proxy pelo nginx (`http://127.0.0.1:8080/api/...`). Contrato completo, envelopes de erro e matriz de filtros em [`docs/plans/poc-implementation.md`](docs/plans/poc-implementation.md).
+
+| Método | Rota | Papel |
+|---|---|---|
+| `GET/POST` | `/collection-types` | Listar/criar tipos (cria campos de sistema + view Principal) |
+| `GET/PUT/DELETE` | `/collection-types/:id` (`?force=true`) | Detalhe (campos/views com uso), editar, excluir |
+| `GET/POST` / `PUT/DELETE` | `/collection-types/:typeId/fields[/:fieldId]` | CRUD de campos do template |
+| `GET/POST` / `PUT/DELETE` | `/collection-types/:typeId/image-views[/:viewId]` | CRUD de views de imagem |
+| `GET` | `/items?collectionTypeId=&q=&filters=&page=&pageSize=&sort=&order=` | Lista paginada com totais e filtros dinâmicos |
+| `GET/POST/PUT/DELETE` | `/items[/:id]` | CRUD de itens (POST/PUT aceitam JSON ou multipart) |
+| `POST/DELETE/GET` | `/items/:id/images` · `/items/:id/images/:imageId/file` | Substituir imagem por view, stream com ETag (delete bloqueado para view obrigatória) |
+| `GET/POST` / `DELETE` | `/tags` · `/items/:id/tags[/:tagId]` | Tags globais e associação avulsa |
+| `GET` | `/health` | Saúde de DB e storage com timeout |
+
+Erros seguem `{ statusCode, code, message, details?, requestId }`; exemplos de detalhe usam `field` como `name`, `quantity`, `customData.<fieldId>`, `image_<viewId>`, `filters[i]...`.
+
+## Estrutura do repositório
+
+```
+backend/                 NestJS 11 + Prisma 6 + SDK S3 (MinIO)
+  prisma/                schema, migration inicial (CHECKs, GIN, índices)
+  src/                   módulos collection-types, items, tags, health, storage, common
+  test/                  testes unitários Vitest (validador, filtros, magic bytes)
+frontend/                React 19 + TypeScript + Vite
+  src/                   api, components, hooks, lib, pages, styles (tokens/global)
+  nginx.conf             SPA + proxy /api + headers/CSP + erros JSON
+docs/plans/              planos de planejamento, revisão e entrega
+docs/briefing/           briefing original e transcrições
+scripts/smoke.mjs        smoke test da API (Node 22+, sem dependências)
+scripts/backup.sh        backup manual (pg_dump + volume MinIO)
+docker-compose.yml       db, storage, back, front
+.env.example             modelo de variáveis de ambiente
+```
+
+## Desenvolvimento e testes
+
+```bash
+# Backend (unitários + build)
+cd backend && npm ci && npx prisma generate && npm test && npm run build
+
+# Frontend (typecheck + build)
+cd frontend && npm ci && npm run build
+
+# Smoke test da API contra a stack no ar (cria e remove os próprios dados)
+node scripts/smoke.mjs
+```
+
+Ver evidências de verificação (API, UI, acessibilidade e responsividade) em [`docs/plans/poc-delivery.md`](docs/plans/poc-delivery.md).
+
+## Backup e operação
+
+Backup automático está fora do MVP. Para uma cópia manual consistente (banco + imagens), pare apenas este projeto e rode o script:
+
+```bash
+docker compose stop front back storage db
+./scripts/backup.sh ./backups
+docker compose up -d
+```
+
+O script gera `backups/pg-<timestamp>.sql.gz` e `backups/minio-<timestamp>.tar.gz`; restaure os dois em conjunto para manter banco e imagens coerentes. Nunca rode `docker compose down -v` de outros projetos; os nomes de projetos/volumes aqui são exclusivos (`collector_inventory_*`).
 
 ## Stack e arquitetura
 
-- **Backend:** NestJS, conectado ao PostgreSQL.
-- **Frontend:** Vite consumindo a API. Framework (React/Vue/Svelte) ainda não definido.
-- **Banco:** PostgreSQL.
-- **Storage:** MinIO, compatível com S3 e rodando offline.
-- **Orquestração:** um único `docker-compose` com quatro serviços: `db` (PostgreSQL), `storage` (MinIO), `back` (NestJS) e `front` (build do Vite servido por nginx, com proxy `/api` para `back`).
+- **Backend:** NestJS 11, conectado ao PostgreSQL via Prisma 6.
+- **Frontend:** React 19 + TypeScript + Vite, servido por nginx com proxy `/api`.
+- **Banco:** PostgreSQL 16.
+- **Storage:** MinIO compatível com S3, rodando offline (`forcePathStyle: true`), bucket `item-images`.
+- **Orquestração:** `docker-compose.yml` com `db`, `storage`, `back` e `front`.
 - **Escopo:** single-user, sem autenticação/multiusuário nesta fase.
-- **Escopo do MVP:** catálogo CRUD; sem conferência de contagem, status de verificação, timeline/histórico de alterações ou valor de mercado.
 - **Desktop (Tauri):** fora do escopo por enquanto. Empacotar PostgreSQL + MinIO + NestJS como sidecars é pesado; um app Tauri standalone exigiria rever a stack (SQLite + imagens em pasta local).
 
 ## Infraestrutura (Docker Compose)
 
-| Serviço | Papel | Volume |
+| Serviço | Papel | Volume / portas |
 |---|---|---|
-| `db` | PostgreSQL | `pgdata` |
-| `storage` | MinIO (API S3 na porta 9000, console na 9001) | `minio_data` |
-| `back` | NestJS; acessa `db` e `http://storage:9000` | — |
-| `front` | nginx servindo o build do Vite e fazendo proxy de `/api` para `back` | — |
+| `db` | PostgreSQL 16 | `pgdata`; apenas rede interna |
+| `storage` | MinIO (API S3 9000, console 9001 interno) | `minio_data`; apenas rede interna |
+| `back` | NestJS; acessa `db` e `http://storage:9000` | apenas rede interna; healthcheck `/api/health` |
+| `front` | nginx servindo o build Vite e proxy `/api` → `back:3000` | `127.0.0.1:8080:80` |
 
-- Bucket `item-images` criado na inicialização da API ou por um container `minio/mc`.
-- O NestJS acessa o MinIO com o SDK S3, usando `forcePathStyle: true`.
-- O browser acessa as imagens via proxy/streaming da API (ou URLs pré-assinadas com endpoint público configurável, separado do endpoint interno `http://storage:9000`).
+- Bucket `item-images` criado na inicialização do MinIO/API; o browser acessa imagens via streaming da API.
 - `item_images.file_path` guarda a chave do objeto no bucket.
 - Licença do MinIO Community: AGPLv3 (relevante apenas se o app for distribuído).
 
@@ -35,68 +152,44 @@ Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing
 | Tabela | Papel |
 |---|---|
 | `collection_types` | Tipos de coleção (`id`, `name` único, `description`, timestamps). |
-| `field_definitions` | Campos do template (`collection_type_id`, `name`, `field_type`, `required`, `options` JSONB — para `select`, `[{ id, label }]` —, `default_value` JSONB, `position`, `is_system`, timestamps). Único por `(collection_type_id, name)`. |
-| `items` | Itens (`collection_type_id`, `name` denormalizado, `quantity` inteiro `NOT NULL DEFAULT 1` com `CHECK (quantity >= 1)`, `custom_data` JSONB, timestamps). |
-| `collection_image_views` | Views de imagem obrigatórias do tipo (`collection_type_id`, `name`/label, `position`; único por `(collection_type_id, name)`). Cada view corresponde a 1 imagem do item. |
-| `item_images` | Imagens do item (`item_id`, `image_view_id`, `file_path` com a chave do objeto no bucket, `created_at`; único por `(item_id, image_view_id)`). |
-| `tags` | Tags globais (`id`, `name` único, `created_at`). |
-| `item_tags` | Associação N:N item↔tag (PK composta `(item_id, tag_id)`). |
+| `field_definitions` | Campos do template (`collection_type_id`, `name`, `field_type`, `required`, `options` JSONB `[{id,label}]`, `default_value` JSONB, `position`, `is_system`, `system_key`, timestamps). Único por `(collection_type_id, name)`. |
+| `items` | Itens (`collection_type_id`, `name` denormalizado, `quantity` inteiro `DEFAULT 1 CHECK (quantity >= 1)`, `custom_data` JSONB, timestamps). |
+| `collection_image_views` | Views de imagem obrigatórias do tipo (`collection_type_id`, `name`, `position`; único por `(collection_type_id, name)`). Cada view corresponde a 1 imagem do item. |
+| `item_images` | Imagens do item (`item_id`, `image_view_id`, `file_path` chave do objeto, `mime_type`, `size_bytes`, `created_at`; único por `(item_id, image_view_id)`). |
+| `tags` | Tags globais (`id`, `name` único case-insensitive via índice `lower(name)`, `created_at`). |
+| `item_tags` | Associação N:N item↔tag (PK composta `(item_id, tag_id)`), índice derivado dos campos `tags` do `custom_data`. |
 
-Índices previstos: `items(collection_type_id)`, `items(created_at)`, GIN em `items.custom_data`, `collection_image_views(collection_type_id)`, `item_images(item_id)`, `item_tags(tag_id)` e `tags(name)`.
+Índices: `items(collection_type_id, created_at desc, id desc)`, `items(collection_type_id, name)`, GIN em `items.custom_data` (`jsonb_path_ops`), `item_images(item_id)`, `item_tags(tag_id, item_id)`, `tags(name)`.
 
 ## Decisões principais
 
 | Decisão | Escolha | Motivo |
 |---|---|---|
-| Armazenamento dos campos customizados | `items.custom_data` JSONB, com chave = `id` do `FieldDefinition` | Mais simples que EAV com colunas tipadas; filtros via operadores JSONB e índice GIN. EAV fica como migração futura se surgirem agregações pesadas. Usar o `id` mantém a chave estável mesmo se o campo for renomeado. |
-| Nome do item | Campo de sistema no template, mas valor gravado em `items.name` (denormalizado) | Evita extrair o nome do JSONB em toda listagem/ordenação. Sincronizado ao salvar; não fica em `custom_data`. |
-| Quantidade | Coluna rígida `items.quantity` (inteiro ≥ 1, default 1) | Todo item do catálogo tem multiplicidade: lote homogêneo = 1 item com `quantity > 1`; peça diferente = outro item. A listagem pagina por linha e o total de peças é `SUM(quantity)`. |
-| Escala de conservação | Escala global fixa de 6 níveis — `Mint`, `Near Mint`, `Excellent`, `Good`, `Fair`, `Poor` — obrigatória e semeada em todo tipo novo | Padroniza todos os tipos. Escalas específicas de nicho (ex.: `Nota CGC`, `Grau Sheldon`) são campos comuns criados pelo usuário, sem lógica especial. |
-| Campos de sistema | Semeados em transação ao criar o `CollectionType`: **Nome** (`text`, posição 0) e **Estado de Conservação** (`select`, posição 1, `defaultValue` = id da opção `Good`) | Garante campos mínimos em todo template sem estrutura especial em `items`. |
-| Tipos de campo | `text`, `textarea`, `integer`, `decimal`, `date`, `boolean`, `select`, `tags`, `url` | `select` com `options` em JSONB é o único mecanismo de lista fixa. Não existe `multiselect`; `tags` cobre valores múltiplos. Faixas numéricas (`gte`/`lte`, agregações) usam `integer`/`decimal`; `select` é categórico. |
-| Opções de `select` | `options` é `[{ id, label }]`; `custom_data` guarda o `id` e a interface exibe o `label` | Renomear o label não quebra valores existentes. Validação e filtros `in` usam ids. Adicionar opções e renomear labels é permitido; remover opção em uso é bloqueado. |
-| Valor monetário | Sem valor de mercado nem histórico: valor facial em centavos (ex.: 1 real = 100), modelado como campo de template (`integer`/`decimal`) nos tipos que usam; moeda/unidade em campo separado do template | Coleções sem valor facial (ex.: HQ) não precisam do campo; sem conversão nem reavaliação. |
-| Conferência e histórico | Fora do MVP: sem status de verificação, quantidade conferida, timeline ou trilha de eventos | O fluxo digital do MVP é o catálogo CRUD; a conferência do papel não será reproduzida agora. |
-| Tags | Modelo N:N com `tags`; `custom_data` guarda array de **ids** de tag | Permite filtrar por tag e manter leitura rápida do item completo no JSONB. |
-| Filtros dinâmicos | `GET /items` recebe `collectionTypeId`, `filters: [{ fieldId, op, value }]`, `page` e `pageSize`; `ItemsFilterService` traduz para SQL JSONB sempre parametrizado | Evita interpolar valores no SQL e atende ao volume esperado (centenas a milhares de itens) sem busca dedicada. |
-| Imagens | Cada tipo define suas views de imagem (ex.: HQ `capa`; Moedas `frente`, `verso`), com 1 imagem por view; `item_images.image_view_id` referencia a view. Upload no bucket `item-images` (MinIO); banco guarda a chave do objeto. Validação de tipo (jpg/png/webp) e tamanho | O nome da view identifica a imagem sem depender de prefixo no arquivo; thumbnail = imagem da primeira view por `position`. Exclusão remove o objeto do bucket. |
-| Validação | Centralizada na aplicação em um validador de `field_type` | Evita duplicar regras entre telas e serviços. |
-| Exclusões | Item: cascata em imagens e valores (e objetos no bucket). Campo removido: cascata nos valores correspondentes, com aviso. Tipo de coleção: bloquear se houver itens; oferecer exclusão forçada com cascata | Segurança por padrão. |
+| Armazenamento dos campos customizados | `items.custom_data` JSONB, chave = `id` do `FieldDefinition` | Simples, filtros JSONB com GIN; chave estável mesmo se o campo for renomeado. |
+| Nome do item | `items.name` denormalizado | Evita extrair nome do JSONB; campo de sistema `Nome` continua no template. |
+| Quantidade | Coluna rígida `items.quantity` (inteiro ≥ 1) | Lote homogêneo = 1 item com `quantity > 1`; total de peças = `SUM(quantity)`. |
+| Escala de conservação | Semente global de 6 níveis (`Mint`…`Poor`) com `options` editáveis por tipo conforme regra de sistema | Padroniza todos os tipos; escala específica (Nota CGC/Sheldon) é campo comum criado pelo usuário. |
+| Tipos de campo | `text`, `textarea`, `integer`, `decimal`, `date`, `boolean`, `select`, `tags`, `url` | `select` cobre listas fixas com `{id,label}`; `tags` cobre múltiplos valores. |
+| Opções de `select` | `[{id,label}]`; valor guarda `id`; UI exibe `label` | Renomear label não quebra valores; remover opção em uso é bloqueado. |
+| Valor monetário | Sem valor de mercado/histórico; valor facial em centavos ou campo comum quando o tipo precisar | Coleções sem valor facial não carregam campo extra. |
+| Tags | Tabela `tags` N:N + `item_tags` sincronizado; `custom_data` guarda ids | Permite filtro por `contains` e leitura rápida do item. |
+| Filtros dinâmicos | `GET /items` com `collectionTypeId`, `filters: [{fieldId, op, value}]`, `page`, `pageSize`; `ItemsFilterService` com SQL parametrizado | Sem injeção; volume de centenas a milhares sem busca dedicada. |
+| Imagens | Views de imagem por tipo, 1 imagem por view no bucket `item-images`; stream pela API | Browser não acessa MinIO; validação por magic bytes; troca substitui objeto. |
+| Validação | Centralizada em `FieldValueValidator` | Evita duplicar regras entre telas e serviços. |
+| Exclusões | Item: cascata + objetos; campo: cascata nos valores com aviso; tipo: bloqueia com itens, força explícita | Segurança por padrão. |
 
-## Regras dos campos de sistema
+## Planejamento e revisões (times Orca)
 
-| Operação | Permitido? |
-|---|---|
-| Excluir | Não |
-| Alterar `field_type` | Não |
-| Renomear `name` | Não (evita quebrar a UI) |
-| Alterar `required` | Não (sempre obrigatório) |
-| Alterar `options` | Sim (adicionar ou renomear `label`; remover opção em uso é bloqueado) |
-| Alterar `position` | Sim |
-| Alterar `default_value` | Sim |
+- [`docs/plans/poc-sketch.md`](docs/plans/poc-sketch.md) — Feature Sketch (Product Owner, Designer UX, Designer UI).
+- [`docs/plans/poc-implementation.md`](docs/plans/poc-implementation.md) — contrato, schema, regras e fatias (Basic Feature Implementation).
+- [`docs/plans/poc-reviews.md`](docs/plans/poc-reviews.md) — revisões dos planos pelos times Review Backend/Frontend Implementation e resoluções.
+- [`docs/plans/poc-delivery.md`](docs/plans/poc-delivery.md) — evidências de execução, testes e verificação final.
+- [`docs/briefing/`](docs/briefing/) — briefing original, transcrições e imagens de referência.
 
-## Validação de campos e valores
+## Em aberto / próximos passos (fora do MVP)
 
-- `options` de um campo `select`: array não vazio de objetos `{ id, label }`, com ids únicos. Valores de item e `default_value` guardam o `id`; a API/UI expõe `label`.
-- Ao salvar um item: validar obrigatoriedade, tipo do valor e, para `select`, pertencimento aos ids de `options`; `quantity` inteiro ≥ 1.
-- Ao salvar um item: exigir 1 imagem para cada view de imagem definida no tipo (o tipo deve ter ao menos uma view).
-- Operadores de filtro previstos: `eq`, `contains` (texto ou tag), `in`, `gte`, `lte`.
-
-## Endpoints principais
-
-| Método | Rota | Função |
-|---|---|---|
-| `GET/POST/PUT/DELETE` | `/collection-types` | CRUD de tipos (ao criar, semear os campos de sistema) |
-| `GET/POST/PUT/DELETE` | `/collection-types/:id/fields` | CRUD de `field_definitions` |
-| `GET/POST/PUT/DELETE` | `/collection-types/:id/image-views` | CRUD das views de imagem obrigatórias do tipo |
-| `GET/POST/PUT/DELETE` | `/items` | CRUD de itens (query params para filtros dinâmicos) |
-| `POST/DELETE` | `/items/:id/images` | Upload/remoção de imagens por view |
-| `GET/POST` | `/tags` | Listar/criar tags (com criação inline no frontend) |
-| `POST/DELETE` | `/items/:id/tags` | Associar/desassociar tags |
-
-## Em aberto
-
-- **`item_tags`:** manter a tabela como índice de busca para tags, ou dispensá-la e filtrar apenas por `custom_data` com índice GIN. O briefing recomenda mantê-la somente se houver listagens frequentes por tag.
-- **Consistência e backup:** definir limpeza de objetos órfãos no MinIO em falhas parciais e rotina de backup dos volumes `pgdata` e `minio_data`.
-- **Frontend:** escolha do framework (React/Vue/Svelte).
-- **Próximos detalhamentos:** serviço de filtros dinâmicos no NestJS (incluindo totais com `SUM(quantity)`), módulo de `field_definitions`, upload de imagens por view, formulário dinâmico no frontend e schema Prisma completo.
+- Autenticação/multiusuário (hoje single-user em loopback).
+- Conferência de contagem (`verified_quantity`/`last_verified_at`), timeline/histórico de alterações e valor de mercado.
+- Reavaliação/limpeza automática de objetos órfãos no MinIO em falhas parciais (hoje best-effort com log e `failedObjects`).
+- Backup automático/restauração assistida (hoje runbook manual).
+- Migração de filtros de range/ILIKE para colunas tipadas/índices de expressão se o volume passar de dezenas de milhares de itens.
