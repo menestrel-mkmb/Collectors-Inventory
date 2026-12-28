@@ -174,13 +174,13 @@ fun TypeEditorScreen(
                         listOf("Campos", "Imagens", "Ajustes").forEachIndexed { index, title ->
                             Tab(
                                 selected = state.tab == index,
-                                onClick = { vm.selectTab(index) },
+                                onClick = { guarded { vm.selectTab(index) } },
                                 text = { Text(title) },
                             )
                         }
                     }
                     when (state.tab) {
-                        0 -> FieldsTab(detail.fields, detail.itemCount, detail.type.id, state, vm, detail.fields.size, detail.views.size)
+                        0 -> FieldsTab(detail.fields, detail.itemCount, detail.type.id, state, vm, detail.fields.size, detail.views.size, onToggleField = { key -> guarded { vm.toggleFieldForm(key) } })
                         1 -> ViewsTab(detail.views, detail.itemCount, state, vm)
                         else -> SettingsTab(detail.type.name, detail.type.description, detail.itemCount, state, vm)
                     }
@@ -250,6 +250,7 @@ private fun FieldsTab(
     vm: TypeEditorViewModel,
     fieldCount: Int,
     viewCount: Int,
+    onToggleField: (Int?) -> Unit,
 ) {
     val scrollState = rememberScrollState()
     Column(
@@ -259,7 +260,7 @@ private fun FieldsTab(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             SecondaryButton(
                 text = "Adicionar campo",
-                onClick = { vm.toggleFieldForm(-1) },
+                onClick = { onToggleField(-1) },
                 enabled = fieldCount < 50 && state.expandedFieldKey != -1,
             )
             Text("$fieldCount/50 campos · $itemCount itens", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -323,7 +324,7 @@ private fun FieldsTab(
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Mover campo ${field.name} para baixo")
                         }
                         IconButton(
-                            onClick = { vm.toggleFieldForm(field.id) },
+                            onClick = { onToggleField(field.id) },
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Text(if (state.expandedFieldKey == field.id) "Fechar" else "Editar", style = MaterialTheme.typography.labelLarge)
@@ -555,7 +556,7 @@ private fun ForcedDeleteDialog(
 ) {
     var typed by remember { mutableStateOf("") }
     val nameFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { nameFocus.requestFocus() } }
+    LaunchedEffect(Unit) { runCatching { androidx.compose.runtime.withFrameNanos { }; nameFocus.requestFocus() } }
     val matches = typed.trim().equals(typeName.trim(), ignoreCase = true)
     ConfirmDialog(
         title = "Exclusão forçada",
