@@ -203,34 +203,37 @@ export class ItemsService {
 
     const uploadedKeys: string[] = [];
     try {
-      const itemId = await this.prisma.$transaction(async (tx) => {
-        const item = await tx.item.create({
-          data: {
-            collectionTypeId: type.id,
-            name: prepared.name,
-            quantity: prepared.quantity,
-            customData: prepared.customData as Prisma.InputJsonValue,
-          },
-        });
-        await syncItemTags(tx, item.id, type.fields, prepared.customData);
-        for (const view of type.imageViews) {
-          const upload = uploads.get(view.id);
-          if (!upload) continue;
-          const key = `items/${item.id}/${view.id}/${randomUUID()}.${upload.extension}`;
-          await this.storage.putObject(key, upload.buffer, upload.mimeType);
-          uploadedKeys.push(key);
-          await tx.itemImage.create({
+      const itemId = await this.prisma.$transaction(
+        async (tx) => {
+          const item = await tx.item.create({
             data: {
-              itemId: item.id,
-              imageViewId: view.id,
-              filePath: key,
-              mimeType: upload.mimeType,
-              sizeBytes: upload.sizeBytes,
+              collectionTypeId: type.id,
+              name: prepared.name,
+              quantity: prepared.quantity,
+              customData: prepared.customData as Prisma.InputJsonValue,
             },
           });
-        }
-        return item.id;
-      });
+          await syncItemTags(tx, item.id, type.fields, prepared.customData);
+          for (const view of type.imageViews) {
+            const upload = uploads.get(view.id);
+            if (!upload) continue;
+            const key = `items/${item.id}/${view.id}/${randomUUID()}.${upload.extension}`;
+            await this.storage.putObject(key, upload.buffer, upload.mimeType);
+            uploadedKeys.push(key);
+            await tx.itemImage.create({
+              data: {
+                itemId: item.id,
+                imageViewId: view.id,
+                filePath: key,
+                mimeType: upload.mimeType,
+                sizeBytes: upload.sizeBytes,
+              },
+            });
+          }
+          return item.id;
+        },
+        { timeout: 30000, maxWait: 10000 },
+      );
       return this.getItem(itemId);
     } catch (error) {
       if (uploadedKeys.length > 0) {
@@ -293,35 +296,38 @@ export class ItemsService {
     const uploadedKeys: string[] = [];
     const oldKeys: string[] = [];
     try {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.item.update({
-          where: { id: existing.id },
-          data: {
-            name: prepared.name,
-            quantity: prepared.quantity,
-            customData: prepared.customData as Prisma.InputJsonValue,
-          },
-        });
-        await syncItemTags(tx, existing.id, fields, prepared.customData);
-        for (const [viewId, upload] of uploads.entries()) {
-          const key = `items/${existing.id}/${viewId}/${randomUUID()}.${upload.extension}`;
-          await this.storage.putObject(key, upload.buffer, upload.mimeType);
-          uploadedKeys.push(key);
-          const old = existingByView.get(viewId);
-          if (old) oldKeys.push(old.filePath);
-          await tx.itemImage.upsert({
-            where: { itemId_imageViewId: { itemId: existing.id, imageViewId: viewId } },
-            update: { filePath: key, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes },
-            create: {
-              itemId: existing.id,
-              imageViewId: viewId,
-              filePath: key,
-              mimeType: upload.mimeType,
-              sizeBytes: upload.sizeBytes,
+      await this.prisma.$transaction(
+        async (tx) => {
+          await tx.item.update({
+            where: { id: existing.id },
+            data: {
+              name: prepared.name,
+              quantity: prepared.quantity,
+              customData: prepared.customData as Prisma.InputJsonValue,
             },
           });
-        }
-      });
+          await syncItemTags(tx, existing.id, fields, prepared.customData);
+          for (const [viewId, upload] of uploads.entries()) {
+            const key = `items/${existing.id}/${viewId}/${randomUUID()}.${upload.extension}`;
+            await this.storage.putObject(key, upload.buffer, upload.mimeType);
+            uploadedKeys.push(key);
+            const old = existingByView.get(viewId);
+            if (old) oldKeys.push(old.filePath);
+            await tx.itemImage.upsert({
+              where: { itemId_imageViewId: { itemId: existing.id, imageViewId: viewId } },
+              update: { filePath: key, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes },
+              create: {
+                itemId: existing.id,
+                imageViewId: viewId,
+                filePath: key,
+                mimeType: upload.mimeType,
+                sizeBytes: upload.sizeBytes,
+              },
+            });
+          }
+        },
+        { timeout: 30000, maxWait: 10000 },
+      );
     } catch (error) {
       if (uploadedKeys.length > 0) {
         await this.storage.deleteObjects(uploadedKeys);

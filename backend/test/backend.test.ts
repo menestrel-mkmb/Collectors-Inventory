@@ -126,6 +126,11 @@ describe('field value validation', () => {
     const requiredLegend = makeField({ id: 9, name: 'Lenda', fieldType: 'text', required: true, position: 9 });
     const fields = [...baseFields, requiredLegend];
     const { validator, findMany } = validatorWithTags([10]);
+    await expect(validator.validateCustomData(fields, { '9': '   ' })).rejects.toMatchObject({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+    });
+    expect(findMany).not.toHaveBeenCalled();
     await expect(validator.validateCustomData(fields, {})).rejects.toMatchObject({
       statusCode: 400,
       code: 'VALIDATION_ERROR',

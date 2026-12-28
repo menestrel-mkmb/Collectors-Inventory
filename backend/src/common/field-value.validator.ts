@@ -62,8 +62,7 @@ export function extractOptionIds(fieldType: string, options: unknown): string[] 
 
 export function isAbsentValue(value: unknown, fieldType?: string): boolean {
   if (value === undefined || value === null) return true;
-  if (value === '') return true;
-  if (fieldType === 'textarea' && typeof value === 'string' && value.trim() === '') return true;
+  if (typeof value === 'string' && value.trim() === '') return true;
   if (fieldType === 'tags' && Array.isArray(value) && value.length === 0) return true;
   return false;
 }
