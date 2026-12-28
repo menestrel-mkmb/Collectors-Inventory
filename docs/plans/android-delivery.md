@@ -34,12 +34,12 @@ Comandos executados em `mobile/` (com `JAVA_HOME=~/.local/share/jdk21` e `ANDROI
 
 | Comando | Resultado |
 |---|---|
-| `./gradlew testDebugUnitTest` | **31 testes, 0 falhas** |
+| `./gradlew testDebugUnitTest` | **32 testes, 0 falhas** |
 | `./gradlew lintDebug` | **BUILD SUCCESSFUL** (sem erros fatais) |
 | `./gradlew assembleDebug` | **APK debug** em `mobile/app/build/outputs/apk/debug/app-debug.apk` (~20 MB) |
 | `./gradlew assembleRelease` | **APK release unsigned** em `mobile/app/build/outputs/apk/release/app-release-unsigned.apk` (~15 MB) |
 
-Classes de teste (JVM/Robolectric): `FieldValueValidatorTest` (validador, opções, defaults, tags, decimais, datas/URL), `ItemFilterSqlTest` (matriz de filtros, injeção, `in`, decimais, erros), `RoomDatabaseTest` (FKs, triggers não-JSON, cascatas, paginação determinística, `item_values`), `JdbcSqlTest` (schema Room exportado + triggers completos + JSON1 `json_remove`/`json_valid` em SQLite real via sqlite-jdbc), `LocalImageStoreTest` (magic bytes, 10 MB, path traversal, cópia/substituição, sweep/quarentena, DraftStore), `MaintenanceServiceTest` (draft mantém staging, TTL, quarentena), `ServiceDomainTest` (seed de sistema, regras de sistema/opções, views, itens, filtros por `item_values`/tags em dois campos, defaults, PUT total, atualização/substituição/exclusão de imagens, exclusão forçada de tipo), `TokenParityTest` (tokens CSS × paleta/M3), `ManifestTest` (sem permissões `android.permission.*`, allowBackup=false, cleartext=false, `data_extraction_rules`), `AppLoggerTest` (campos estruturados), `ComposeSmokeTest` (diálogos e campos com semântica), `AppUiTest` (fluxo Robolectric: catálogo vazio → formulário → erro de imagem/sumário → descarte → tipos → editor → criar campo e persistir).
+Classes de teste (JVM/Robolectric): `FieldValueValidatorTest` (validador, opções, defaults, tags, decimais, datas/URL), `ItemFilterSqlTest` (matriz de filtros, injeção, `in`, decimais, erros), `RoomDatabaseTest` (FKs, triggers não-JSON, cascatas, paginação determinística, `item_values`), `JdbcSqlTest` (schema Room exportado + triggers completos + JSON1 `json_remove`/`json_valid` em SQLite real via sqlite-jdbc), `LocalImageStoreTest` (magic bytes, 10 MB, path traversal, cópia/substituição, sweep/quarentena, DraftStore), `MaintenanceServiceTest` (draft mantém staging, TTL, quarentena), `ServiceDomainTest` (seed de sistema, regras de sistema/opções, views, itens, filtros por `item_values`/tags em dois campos, defaults, PUT total, atualização/substituição/exclusão de imagens, exclusão forçada de tipo), `TokenParityTest` (tokens CSS × paleta/M3), `ManifestTest` (sem permissões `android.permission.*`, allowBackup=false, cleartext=false, `data_extraction_rules`), `BundledDriverTest` (fluxo completo com `BundledSQLiteDriver` real via `sqlite-bundled-jvm`: criar tipo, campo, tags, item com imagem, filtros, triggers JSON1, `json_remove`, reabertura WAL, FK e exclusão forçada), `AppLoggerTest` (campos estruturados), `ComposeSmokeTest` (diálogos e campos com semântica), `AppUiTest` (fluxo Robolectric: catálogo vazio → formulário → erro de imagem/sumário → descarte → tipos → editor → criar campo e persistir).
 
 ## 4. Critérios de aceite — status
 
@@ -51,14 +51,18 @@ Classes de teste (JVM/Robolectric): `FieldValueValidatorTest` (validador, opçõ
 | Criação/edição de item com imagens reais via Photo Picker, filtros pela UI, exclusão forçada pela UI | **Pendente de verificação em emulador/dispositivo** |
 | Rotação/morte de processo com rascunho + imagem em staging | **Implementado; teste manual de processo pendente** (testes de DraftStore/LocalImageStore/sweep cobrem as peças) |
 | TalkBack, foco inicial/retorno em diálogos, IME/insets, back preditivo, fonte 200% real, 320dp/tablet/paisagem | **Pendente de verificação em emulador/dispositivo** (gate obrigatório do plano) |
-| SQLite empacotado com JSON1 no aparelho | **Pendente de verificação em dispositivo**; SQL/JSON1 validado via JDBC e driver empacotado compila/packaging ok |
+| SQLite empacotado com JSON1 e WAL | **Verificado no host** com `BundledSQLiteDriver` (`sqlite-bundled-jvm`) em `BundledDriverTest`; smoke no aparelho ainda recomendado |
 | Web intacto (`backend/`, `frontend/`, `docker-compose.yml`) | **Verificado por `git diff main`** (sem alterações) |
+
+## 4.1 Correção pós-instalação em aparelho (2026-12-28)
+
+O primeiro teste manual no aparelho (`ZF523Z6292`) ao criar o tipo “moeda” falhou com a mensagem genérica “Não foi possível criar o tipo.”. Causa raiz encontrada reproduzindo com `BundledSQLiteDriver` no host: no Room 2.8, com `setDriver` (modo driver, sem compatibilidade `SupportSQLite`), `RoomDatabase.withTransaction` ainda tenta o caminho legado de `SupportSQLiteOpenHelper` e lança `IllegalStateException: Cannot return a SupportSQLiteOpenHelper since no SupportSQLiteOpenHelper.Factory was configured with Room`. Corrigido em `RoomTransactionRunner` usando as APIs de driver `db.useWriterConnection { it.immediateTransaction { block() } }`. Adicionados: `BundledDriverTest` cobrindo o fluxo completo no SQLite empacotado (arquivo + WAL + triggers JSON1 + `json_remove` + reabertura + FK + exclusão forçada) e log da exceção em `TypesViewModel.createType`/`ItemFormViewModel.save` para falhas inesperadas. Confirmado no host: `testDebugUnitTest` (32 testes), `lintDebug` e `assembleDebug` verdes. O APK corrigido precisa ser reinstalado no aparelho (`adb install -r mobile/app/build/outputs/apk/debug/app-debug.apk`).
 
 ## 5. Pendências e riscos conhecidos (waiver necessário para “aprovado”)
 
 1. **Sem emulador/dispositivo/emulador Android conectado** (`adb devices` vazio) neste ambiente: o gate de device do plano (`android-sketch.md` §9 e `android-reviews.md` §1.2) não foi executado. Critérios 4, 7 e 8 do sketch ficam **não verificados** até rodar em API 26 e API alvo, TalkBack, IME/back preditivo, Photo Picker/fallback, morte de processo, 320dp/tablet/fonte 200%. Não foi instalado emulador (exigiria nova autorização).
 2. **Testes Compose/Robolectric não cobrem diálogos com `TextField`**: foi observado que `TextField` dentro de `Dialog` + idling do Compose/Robolectric trava o teste (AppNotIdle) neste ambiente; por isso os fluxos de diálogo com campos (criar tipo, exclusão forçada, filtros) foram validados por testes de serviço/ViewModel-like e ficam para o device. Diálogos sem campo e formulários inline são cobertos por testes Compose.
-3. **Room em Robolectric** usa o SQLite de framework (sem JSON1 no ambiente de teste); triggers/JSON1 completos são validados no `JdbcSqlTest` usando o schema exportado do Room e `sqlite-jdbc`. Bundled SQLite em aparelho precisa do smoke de device.
+3. **Room em Robolectric** usa o SQLite de framework nos testes gerais (sem JSON1); triggers/JSON1 completos são validados no `JdbcSqlTest` (schema exportado + `sqlite-jdbc`) e o caminho de produção com `BundledSQLiteDriver` é validado no host em `BundledDriverTest` via `sqlite-bundled-jvm`. O smoke no aparelho ainda é recomendado.
 4. **Foco inicial em diálogo** (`FocusRequester`) está implementado, mas a asserção de foco não passou no teste Robolectric (janela de diálogo); validar com TalkBack/device.
 5. **Sem câmera, sem backup/exportação, `allowBackup=false`**: perda total ao desinstalar/limpar dados/perder aparelho é risco aceito explicitamente no MVP.
 6. **Performance de filtros `contains`/`q`** faz varredura restrita; meta p95 <300 ms com 5k itens não foi medida em device (não há benchmark/emulador); medir no primeiro device e considerar otimização se necessário.
@@ -72,7 +76,7 @@ export JAVA_HOME=~/.local/share/jdk21        # JDK 21 (ou outro ≥17 compatíve
 export ANDROID_HOME=~/Android/Sdk
 cd mobile
 ./gradlew assembleDebug                      # APK debug em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest                  # 31 testes JVM/Robolectric
+./gradlew testDebugUnitTest                  # 32 testes JVM/Robolectric
 adb install -r app/build/outputs/apk/debug/app-debug.apk   # com aparelho/emulador conectado
 ```
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.collector.inventory.AppContainer
+import com.collector.inventory.core.AppLogger
 import com.collector.inventory.domain.error.DomainError
 import com.collector.inventory.domain.model.FieldDefinition
 import com.collector.inventory.domain.model.FieldType
@@ -536,6 +537,9 @@ class ItemFormViewModel(
                         map[key] = d.message
                         pairs += key to d.message
                     }
+                }
+                if (domain == null) {
+                    AppLogger.error(AppLogger.newOpId(), "item.save", "INTERNAL_ERROR", e)
                 }
                 val general = when {
                     domain == null -> "Não foi possível salvar o item."
