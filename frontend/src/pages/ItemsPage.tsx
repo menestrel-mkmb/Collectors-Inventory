@@ -109,6 +109,7 @@ export function ItemsPage() {
   const [deletingItem, setDeletingItem] = useState(false);
 
   useEffect(() => {
+    if (document.activeElement?.id === 'items-search') return;
     setSearchInput(qParam);
   }, [qParam]);
 
