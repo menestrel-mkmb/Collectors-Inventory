@@ -61,10 +61,10 @@ val CollectorTypography = Typography(
         letterSpacing = 0.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = Mono,
+        fontFamily = Sans,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
         letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(

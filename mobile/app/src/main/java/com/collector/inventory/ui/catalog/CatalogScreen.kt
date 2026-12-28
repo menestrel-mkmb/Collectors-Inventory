@@ -10,17 +10,22 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -61,6 +67,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -138,8 +145,8 @@ fun CatalogScreen(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val layout = LocalLayoutClass.current
-    val singleColumn = layout == LayoutClass.Compact || layout == LayoutClass.CompactHeight ||
-        layout == LayoutClass.Medium || configuration.fontScale >= 1.5f
+    val singleColumn = configuration.screenWidthDp < 600 || configuration.fontScale >= 1.5f
+    val stackedHeader = configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
 
     LaunchedEffect(typeId) { container.setLastTypeId(typeId) }
     LaunchedEffect(Unit) {
@@ -170,7 +177,10 @@ fun CatalogScreen(
         if (state.scrollResetToken > 0) gridState.scrollToItem(0)
     }
     LaunchedEffect(state.refreshCountToken) {
-        if (state.refreshCountToken > 0) runCatching { filtersFocus.requestFocus() }
+        if (state.refreshCountToken > 0) {
+            withFrameNanos { }
+            runCatching { filtersFocus.requestFocus() }
+        }
     }
     LaunchedEffect(state.highlightItemId) {
         if (state.highlightItemId != null) {
@@ -186,14 +196,18 @@ fun CatalogScreen(
                 title = {
                     var menuOpen by remember { mutableStateOf(false) }
                     Box {
-                        TextButton(onClick = { menuOpen = true }) {
+                        TextButton(
+                            onClick = { menuOpen = true },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        ) {
                             Text(
-                                (state.detail?.type?.name ?: "Catálogo") + " ▾",
+                                state.detail?.type?.name ?: "Catálogo",
                                 style = MaterialTheme.typography.titleLarge,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.semantics { heading() },
+                                modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                             )
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = "Trocar tipo de coleção")
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             state.types.forEach { summary ->
@@ -244,127 +258,209 @@ fun CatalogScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (state.error != null) {
-                ErrorBanner(
-                    message = state.error ?: "",
-                    actionLabel = "Tentar novamente",
-                    onAction = { vm.retry() },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyVerticalGrid(
+                columns = if (singleColumn) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 280.dp),
+                state = gridState,
+                modifier = Modifier.fillMaxHeight().widthIn(max = 1280.dp).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedTextField(
-                    value = state.queryInput,
-                    onValueChange = { vm.onQueryInputChange(it) },
-                    label = { Text("Buscar por nome") },
-                    singleLine = true,
-                    trailingIcon = {
-                        if (state.queryInput.isNotEmpty()) {
-                            IconButton(onClick = { vm.clearSearch() }) {
-                                Icon(Icons.Default.Close, contentDescription = "Limpar busca")
-                            }
-                        }
-                    },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { vm.applySearch() }),
-                    modifier = Modifier.weight(1f),
-                )
-                SecondaryButton(text = "Buscar", onClick = { vm.applySearch() })
-            }
-            if (state.filters.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.filters.forEachIndexed { index, spec ->
-                        FilterChip(
-                            selected = false,
-                            onClick = { vm.removeFilter(index) },
-                            label = { Text(filterChipLabel(spec, state.fields, state.allTags) + " ×") },
-
+                if (state.error != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        ErrorBanner(
+                            message = state.error ?: "",
+                            actionLabel = "Tentar novamente",
+                            onAction = { vm.retry() },
                         )
                     }
-                    TextButton(onClick = { vm.clearFilters() }) { Text("Limpar filtros") }
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val pluralQty = state.totalItems.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                Text(
-                    pluralStringResource(R.plurals.items_count, pluralQty, state.totalItems) + " · " +
-                        pluralStringResource(R.plurals.pieces_count, pluralQty, state.totalQuantity),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                PrimaryButton("Novo item", onClick = {
-                    navController.navigate(ItemFormNewRoute(typeId))
-                })
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    state.loading && state.items.isEmpty() -> Column(
-                        modifier = Modifier.fillMaxSize().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        SkeletonBox(height = 96.dp)
-                        SkeletonBox(height = 96.dp)
-                        SkeletonBox(height = 96.dp)
-                    }
-                    state.items.isEmpty() && state.error == null -> Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val filtered = state.appliedQuery.isNotBlank() || state.filters.isNotEmpty()
-                        Text(
-                            if (filtered) "Nenhum item encontrado" else "Nenhum item ainda",
-                            style = MaterialTheme.typography.titleLarge,
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val searchField: @Composable (Modifier) -> Unit = { modifier ->
+                        OutlinedTextField(
+                            value = state.queryInput,
+                            onValueChange = { vm.onQueryInputChange(it) },
+                            label = { Text("Buscar por nome") },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.small,
+                            trailingIcon = {
+                                if (state.queryInput.isNotEmpty()) {
+                                    IconButton(onClick = { vm.clearSearch() }) {
+                                        Icon(Icons.Default.Close, contentDescription = "Limpar busca")
+                                    }
+                                }
+                            },
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { vm.applySearch() }),
+                            modifier = modifier,
                         )
-                        if (filtered) {
-                            SecondaryButton("Limpar filtros", onClick = { vm.clearAllFilters() })
-                        } else {
-                            PrimaryButton("Cadastrar primeiro item", onClick = { navController.navigate(ItemFormNewRoute(typeId)) })
+                    }
+                    if (stackedHeader) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            searchField(Modifier.fillMaxWidth())
+                            SecondaryButton(text = "Buscar", onClick = { vm.applySearch() }, modifier = Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            searchField(Modifier.weight(1f))
+                            SecondaryButton(text = "Buscar", onClick = { vm.applySearch() })
                         }
                     }
-                    else -> LazyVerticalGrid(
-                        columns = GridCells.Fixed(if (singleColumn) 1 else 2),
-                        state = gridState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.items, key = { it.item.id }) { summary ->
-                            ItemCard(
-                                summary = summary,
-                                fields = state.fields,
-                                views = state.views,
-                                thumbnailFile = summary.thumbnailKey?.let { container.imageStore.resolve(it) },
-                                onOpen = { navController.navigate(ItemFormEditRoute(summary.item.id)) },
-                                onDelete = { vm.requestDelete(summary) },
+                }
+                if (state.filters.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            state.filters.forEachIndexed { index, spec ->
+                                FilterChip(
+                                    selected = true,
+                                    onClick = { vm.removeFilter(index) },
+                                    shape = MaterialTheme.shapes.small,
+                                    label = {
+                                        Text(
+                                            filterChipLabel(spec, state.fields, state.allTags),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Icon(Icons.Default.Close, contentDescription = "Remover filtro", modifier = Modifier.size(16.dp))
+                                    },
+                                    modifier = Modifier.widthIn(max = 300.dp),
+                                )
+                            }
+                            TextButton(onClick = { vm.clearFilters() }) { Text("Limpar filtros") }
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val pluralQty = state.totalItems.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    val totalsText = pluralStringResource(R.plurals.items_count, pluralQty, state.totalItems) + " · " +
+                        pluralStringResource(R.plurals.pieces_count, pluralQty, state.totalQuantity)
+                    if (stackedHeader) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                totalsText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            PrimaryButton("Novo item", onClick = {
+                                navController.navigate(ItemFormNewRoute(typeId))
+                            }, modifier = Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                totalsText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            PrimaryButton("Novo item", onClick = {
+                                navController.navigate(ItemFormNewRoute(typeId))
+                            })
+                        }
+                    }
+                }
+                when {
+                    state.loading && state.items.isEmpty() -> {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                "Carregando itens…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
                         }
+                        items(3) {
+                            SkeletonBox(height = 96.dp)
+                        }
+                    }
+                    state.items.isEmpty() && state.error == null -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            val filtered = state.appliedQuery.isNotBlank() || state.filters.isNotEmpty()
+                            Text(
+                                if (filtered) "Nenhum item encontrado" else "Nenhum item ainda",
+                                style = MaterialTheme.typography.titleLarge,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (filtered) {
+                                SecondaryButton("Limpar filtros", onClick = { vm.clearAllFilters() }, modifier = Modifier.fillMaxWidth())
+                            } else {
+                                PrimaryButton("Cadastrar primeiro item", onClick = { navController.navigate(ItemFormNewRoute(typeId)) }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                    else -> items(state.items, key = { it.item.id }) { summary ->
+                        ItemCard(
+                            summary = summary,
+                            fields = state.fields,
+                            views = state.views,
+                            thumbnailFile = summary.thumbnailKey?.let { container.imageStore.resolve(it) },
+                            onOpen = { navController.navigate(ItemFormEditRoute(summary.item.id)) },
+                            onDelete = { vm.requestDelete(summary) },
+                        )
                     }
                 }
-            }
-            if (state.totalItems > 0) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    SecondaryButton("Anterior", onClick = { vm.goToPage(state.page - 1) }, enabled = state.page > 1)
-                    Text("Página ${state.page} de ${state.totalPages}", style = MaterialTheme.typography.labelMedium)
-                    SecondaryButton("Próxima", onClick = { vm.goToPage(state.page + 1) }, enabled = state.page < state.totalPages)
+                if (state.totalItems > 0) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                "Página ${state.page} de ${state.totalPages}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                SecondaryButton(
+                                    "Anterior",
+                                    onClick = { vm.goToPage(state.page - 1) },
+                                    enabled = state.page > 1,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SecondaryButton(
+                                    "Próxima",
+                                    onClick = { vm.goToPage(state.page + 1) },
+                                    enabled = state.page < state.totalPages,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -402,90 +498,131 @@ private fun ItemCard(
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    val configuration = LocalConfiguration.current
+    val stackedCard = configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
     val conservationField = fields.firstOrNull { it.systemKey == SystemKeys.CONSERVATION }
     val conservationLabel = conservationField?.let { field ->
         val id = (summary.item.customData[field.id.toString()] as? JsonPrimitive)?.content
         field.options?.firstOrNull { it.id == id }?.label
     }
     val missingView = views.firstOrNull { view -> summary.images.none { it.imageViewId == view.id } }
+
+    val thumbnail: @Composable () -> Unit = {
+        if (thumbnailFile != null) {
+            LocalImage(
+                file = thumbnailFile,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
+                    .semantics {
+                        contentDescription = missingView?.let { "Imagem pendente: ${it.name}" } ?: "Sem imagem"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "Pendente",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+    val content: @Composable (Modifier) -> Unit = { modifier ->
+        Column(
+            modifier = modifier
+                .clickable(onClickLabel = "Editar ${summary.item.name}", onClick = onOpen)
+                .sizeIn(minHeight = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(summary.item.name, style = MaterialTheme.typography.titleMedium)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                conservationLabel?.let { Badge(it) }
+                Text(
+                    "${summary.item.quantity} un.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (summary.tags.isNotEmpty()) {
+                val shown = summary.tags.take(3).joinToString(" · ") { it.name }
+                val extra = if (summary.tags.size > 3) " +${summary.tags.size - 3}" else ""
+                Text(
+                    "$shown$extra",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            missingView?.let {
+                Text(
+                    "Imagem pendente: ${it.name}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    val menu: @Composable () -> Unit = {
+        Box {
+            IconButton(
+                onClick = { menuOpen = true },
+                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(Icons.Default.MoreVert, contentDescription = "Mais ações de ${summary.item.name}")
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Editar") },
+                    onClick = { menuOpen = false; onOpen() },
+                    modifier = Modifier.sizeIn(minHeight = 48.dp),
+                )
+                DropdownMenuItem(
+                    text = { Text("Excluir") },
+                    onClick = { menuOpen = false; onDelete() },
+                    modifier = Modifier.sizeIn(minHeight = 48.dp),
+                )
+            }
+        }
+    }
+
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (thumbnailFile != null) {
-                LocalImage(
-                    file = thumbnailFile,
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small)
-                        .semantics {
-                            contentDescription = missingView?.let { "Imagem pendente: ${it.name}" } ?: "Sem imagem"
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Pendente", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+        if (stackedCard) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable(onClickLabel = "Editar ${summary.item.name}", onClick = onOpen)
-                    .sizeIn(minHeight = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(summary.item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    conservationLabel?.let { Badge(it) }
-                    Text("${summary.item.quantity} un.", style = MaterialTheme.typography.labelMedium)
-                }
-                if (summary.tags.isNotEmpty()) {
-                    val shown = summary.tags.take(3).joinToString(" · ") { it.name }
-                    val extra = if (summary.tags.size > 3) " +${summary.tags.size - 3}" else ""
-                    Text(
-                        "$shown$extra",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                missingView?.let {
-                    Text(
-                        "Imagem pendente: ${it.name}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            Box {
-                IconButton(
-                    onClick = { menuOpen = true },
-                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Mais ações de ${summary.item.name}")
+                    thumbnail()
+                    Spacer(Modifier.weight(1f))
+                    menu()
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Editar") },
-                        onClick = { menuOpen = false; onOpen() },
-                        modifier = Modifier.sizeIn(minHeight = 48.dp),
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Excluir") },
-                        onClick = { menuOpen = false; onDelete() },
-                        modifier = Modifier.sizeIn(minHeight = 48.dp),
-                    )
-                }
+                content(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                thumbnail()
+                content(Modifier.weight(1f))
+                menu()
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,13 +41,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.collector.inventory.AppContainer
+import com.collector.inventory.R
 import com.collector.inventory.ui.components.ConfirmDialog
 import com.collector.inventory.ui.components.CollectorTextField
 import com.collector.inventory.ui.components.ErrorBanner
@@ -55,8 +60,6 @@ import com.collector.inventory.ui.components.ScreenHeading
 import com.collector.inventory.ui.components.SecondaryButton
 import com.collector.inventory.ui.components.SkeletonBox
 import com.collector.inventory.ui.navigation.TypeEditorRoute
-import com.collector.inventory.ui.theme.LocalLayoutClass
-import com.collector.inventory.ui.theme.LayoutClass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,6 +89,8 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
                     Text(
                         "Tipos de coleção",
                         modifier = Modifier.semantics { heading() },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -104,9 +109,10 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading && state.types.isEmpty() -> Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    modifier = Modifier.fillMaxSize().padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    Text("Carregando tipos…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     SkeletonBox(height = 96.dp)
                     SkeletonBox(height = 96.dp)
                     SkeletonBox(height = 96.dp)
@@ -128,7 +134,7 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    PrimaryButton("Criar tipo de coleção", onClick = { vm.openCreate() })
+                    PrimaryButton("Criar tipo de coleção", onClick = { vm.openCreate() }, modifier = Modifier.fillMaxWidth())
                 }
                 else -> Column(Modifier.fillMaxSize()) {
                     Row(
@@ -137,20 +143,25 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
                     ) {
                         PrimaryButton("Novo tipo", onClick = { vm.openCreate() })
                     }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize().widthIn(max = 1280.dp),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
                     ) {
-                        items(state.types, key = { it.type.id }) { summary ->
-                            TypeCard(
-                                summary = summary,
-                                onOpen = {
-                                    container.setLastTypeId(summary.type.id)
-                                    navController.navigate(TypeEditorRoute(summary.type.id))
-                                },
-                                onDelete = { vm.requestDelete(summary) },
-                            )
+                        LazyColumn(
+                            modifier = Modifier.fillMaxHeight().widthIn(max = 1000.dp).fillMaxWidth(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(state.types, key = { it.type.id }) { summary ->
+                                TypeCard(
+                                    summary = summary,
+                                    onOpen = {
+                                        container.setLastTypeId(summary.type.id)
+                                        navController.navigate(TypeEditorRoute(summary.type.id))
+                                    },
+                                    onDelete = { vm.requestDelete(summary) },
+                                )
+                            }
                         }
                     }
                 }
@@ -240,16 +251,12 @@ private fun TypeCard(
     onDelete: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    val layout = LocalLayoutClass.current
-    val configuration = LocalConfiguration.current
-    val singleColumn = layout == LayoutClass.Compact || layout == LayoutClass.CompactHeight ||
-        configuration.fontScale >= 1.5f
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -268,9 +275,16 @@ private fun TypeCard(
                 summary.type.description?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                val pluralQty = summary.itemCount.coerceAtMost(Int.MAX_VALUE)
                 Text(
-                    "${summary.itemCount} itens · ${summary.totalQuantity} peças · ${summary.fieldCount} campos · ${summary.imageViewCount} views",
+                    pluralStringResource(R.plurals.items_count, pluralQty, summary.itemCount) + " · " +
+                        pluralStringResource(R.plurals.pieces_count, pluralQty, summary.totalQuantity),
                     style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "${summary.fieldCount} campos · ${summary.imageViewCount} views",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -287,8 +301,5 @@ private fun TypeCard(
                 }
             }
         }
-    }
-    if (singleColumn) {
-        // Keeps the card single-column layout consistent with the responsive plan.
     }
 }

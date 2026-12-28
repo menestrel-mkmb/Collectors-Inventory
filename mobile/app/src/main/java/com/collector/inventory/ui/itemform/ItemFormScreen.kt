@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -57,10 +59,17 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import com.collector.inventory.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -160,6 +169,7 @@ fun ItemFormScreen(
                         if (itemId == null) "Novo item" else "Editar item",
                         modifier = Modifier.semantics { heading() },
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -182,7 +192,7 @@ fun ItemFormScreen(
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 0.dp,
                     shadowElevation = 4.dp,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Column(
                         modifier = Modifier
@@ -198,7 +208,15 @@ fun ItemFormScreen(
                                 onClick = { focusKey(firstMissing?.let { "image_${it.view.id}" }) },
                                 modifier = Modifier.sizeIn(minHeight = 48.dp),
                             ) {
-                                Text("Faltam ${state.missingImageCount} imagens — toque para ir ao primeiro slot pendente")
+                                val missingText = pluralStringResource(R.plurals.missing_images, state.missingImageCount, state.missingImageCount)
+                                Text(
+                                    missingText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.semantics {
+                                        contentDescription = "$missingText — ir para o primeiro slot pendente"
+                                    },
+                                )
                             }
                         }
                         if (stackedActions) {
@@ -247,7 +265,11 @@ fun ItemFormScreen(
     ) { padding ->
         when {
             state.loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("Carregando…", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Carregando…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
             }
             state.loadError != null -> Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -260,14 +282,17 @@ fun ItemFormScreen(
                 val hasNameField = state.fields.any { it.systemKey == SystemKeys.NAME }
                 val content: @Composable () -> Unit = {
                     val scroll = rememberScrollState()
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                     Column(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .imePadding()
+                            .widthIn(max = 720.dp)
+                            .fillMaxWidth()
+                            .fillMaxHeight()
                             .verticalScroll(scroll)
-                            .padding(16.dp)
-                            .widthIn(max = 960.dp),
+                            .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (state.summaryErrors.isNotEmpty()) {
@@ -346,6 +371,7 @@ fun ItemFormScreen(
                                 ImageSlotCard(
                                     slot = slot,
                                     container = container,
+                                    itemName = state.nameText,
                                     error = state.errors[key] ?: slot.error,
                                     enabled = !state.isSaving,
                                     focusRequester = req,
@@ -354,7 +380,7 @@ fun ItemFormScreen(
                                 )
                             }
                         }
-                        Box(Modifier.sizeIn(minHeight = 80.dp))
+                    }
                     }
                 }
                 content()
@@ -384,15 +410,22 @@ private fun NameQuantityBlock(
             enabled = !state.isSaving,
             focusRequester = focusRequester,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Quantidade", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            val currentQty = state.quantityText.toIntOrNull()
             OutlinedButton(
                 onClick = {
-                    val current = state.quantityText.toIntOrNull() ?: 1
-                    if (current > 1) vm.onQuantityChange((current - 1).toString())
+                    if (currentQty != null && currentQty > 1) vm.onQuantityChange((currentQty - 1).toString())
                 },
-                enabled = !state.isSaving,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                enabled = !state.isSaving && currentQty != null && currentQty > 1,
+                shape = MaterialTheme.shapes.small,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
+                    .semantics { contentDescription = "Diminuir quantidade" },
             ) { Text("−") }
             CollectorTextField(
                 value = state.quantityText,
@@ -402,7 +435,7 @@ private fun NameQuantityBlock(
                 enabled = !state.isSaving,
                 keyboardType = KeyboardType.Number,
                 focusRequester = quantityFocusRequester,
-                modifier = Modifier.widthIn(min = 96.dp, max = 120.dp),
+                modifier = Modifier.weight(1f),
             )
             OutlinedButton(
                 onClick = {
@@ -410,7 +443,11 @@ private fun NameQuantityBlock(
                     vm.onQuantityChange((current + 1).toString())
                 },
                 enabled = !state.isSaving,
-                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                shape = MaterialTheme.shapes.small,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
+                    .semantics { contentDescription = "Aumentar quantidade" },
             ) { Text("+") }
         }
     }
@@ -489,12 +526,12 @@ private fun DynamicFieldControl(
             focusRequester = focusRequester,
         )
         FieldType.BOOLEAN -> BooleanField(
-            label = field.name + if (field.required) " (obrigatório)" else "",
+            label = field.name,
             value = snapshot.bool,
             onValueChange = onBoolChange,
             optional = !field.required,
             error = error,
-            modifier = Modifier.focusRequester(focusRequester).focusable(),
+            focusRequester = focusRequester,
         )
         FieldType.SELECT -> SelectField(
             label = field.name,
@@ -518,22 +555,23 @@ private fun DynamicFieldControl(
             required = field.required,
             error = error,
             enabled = enabled,
-            modifier = Modifier.focusRequester(focusRequester).focusable(),
+            focusRequester = focusRequester,
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImageSlotCard(
     slot: ImageSlotUi,
     container: AppContainer,
+    itemName: String,
     error: String?,
     enabled: Boolean,
     focusRequester: FocusRequester,
     onPicked: (android.net.Uri) -> Unit,
     onDiscard: () -> Unit,
 ) {
-    val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPicked(uri)
     }
@@ -546,10 +584,10 @@ private fun ImageSlotCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+        border = BorderStroke(1.dp, if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(slot.view.name, style = MaterialTheme.typography.titleSmall)
             Box(
                 modifier = Modifier
@@ -557,37 +595,65 @@ private fun ImageSlotCard(
                     .heightIn(min = 140.dp, max = 200.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                LocalImage(
-                    file = previewFile,
-                    contentDescription = if (previewFile != null) "Prévia — ${slot.view.name}" else null,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 200.dp),
-                    contentScale = ContentScale.Fit,
-                )
-                if (!hasImage) {
-                    Text(
-                        "Falta imagem: ${slot.view.name}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(8.dp),
+                if (previewFile != null) {
+                    LocalImage(
+                        file = previewFile,
+                        contentDescription = if (itemName.isBlank()) "Prévia — ${slot.view.name}" else "Prévia — ${slot.view.name} de $itemName",
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 200.dp),
+                        contentScale = ContentScale.Fit,
                     )
+                } else {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 200.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                "Falta imagem: ${slot.view.name}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        }
+                    }
                 }
                 if (slot.loading) {
-                    Text("Processando imagem…", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Processando imagem…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val chooseLabel = if (hasImage) "Trocar imagem" else "Escolher imagem"
                 SecondaryButton(
-                    text = if (hasImage) "Trocar imagem" else "Escolher imagem",
+                    text = chooseLabel,
                     onClick = {
                         launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     enabled = enabled && !slot.loading,
+                    modifier = Modifier
+                        .focusRequester(focusRequester)
+                        .semantics {
+                            contentDescription = "$chooseLabel — ${slot.view.name}"
+                            if (error != null) error(error)
+                        },
                 )
                 if (slot.stagedKey != null) {
-                    GhostButton("Descartar nova imagem", onClick = onDiscard, enabled = enabled)
+                    GhostButton(
+                        "Descartar nova imagem",
+                        onClick = onDiscard,
+                        enabled = enabled,
+                        modifier = Modifier.semantics { contentDescription = "Descartar nova imagem — ${slot.view.name}" },
+                    )
                 }
             }
         }

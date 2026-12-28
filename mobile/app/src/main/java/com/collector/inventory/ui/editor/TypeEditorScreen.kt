@@ -4,8 +4,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
@@ -13,16 +16,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -32,9 +36,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,8 +49,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.semantics
+import com.collector.inventory.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,12 +64,14 @@ import androidx.navigation.NavHostController
 import com.collector.inventory.AppContainer
 import com.collector.inventory.domain.model.FieldDefinition
 import com.collector.inventory.domain.model.ImageView
+import com.collector.inventory.ui.components.Badge
 import com.collector.inventory.ui.components.CollectorTextField
 import com.collector.inventory.ui.components.ConfirmDialog
 import com.collector.inventory.ui.components.DangerButton
 import com.collector.inventory.ui.components.DiscardChangesDialog
 import com.collector.inventory.ui.components.ErrorBanner
 import com.collector.inventory.ui.components.ErrorSummary
+import com.collector.inventory.ui.components.GhostButton
 import com.collector.inventory.ui.components.PrimaryButton
 import com.collector.inventory.ui.components.SecondaryButton
 import com.collector.inventory.ui.navigation.CatalogRoute
@@ -131,6 +145,7 @@ fun TypeEditorScreen(
                         detail?.type?.name ?: "Tipo de coleção",
                         modifier = Modifier.semantics { heading() },
                         maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 },
                 navigationIcon = {
@@ -163,24 +178,33 @@ fun TypeEditorScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading && detail == null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Carregando…", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Carregando…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
                 state.loadError != null && detail == null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ErrorBanner(state.loadError ?: "", actionLabel = "Tentar novamente", onAction = { vm.retry() })
                 }
                 detail == null -> Unit
                 else -> {
-                    TabRow(selectedTabIndex = state.tab, containerColor = MaterialTheme.colorScheme.background) {
+                    PrimaryScrollableTabRow(
+                        selectedTabIndex = state.tab,
+                        edgePadding = 0.dp,
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ) {
                         listOf("Campos", "Imagens", "Ajustes").forEachIndexed { index, title ->
                             Tab(
                                 selected = state.tab == index,
                                 onClick = { guarded { vm.selectTab(index) } },
-                                text = { Text(title) },
+                                text = { Text(title, maxLines = 1) },
+                                modifier = Modifier.heightIn(min = 48.dp),
                             )
                         }
                     }
                     when (state.tab) {
-                        0 -> FieldsTab(detail.fields, detail.itemCount, detail.type.id, state, vm, detail.fields.size, detail.views.size, onToggleField = { key -> guarded { vm.toggleFieldForm(key) } })
+                        0 -> FieldsTab(detail.fields, detail.itemCount, state, vm, onToggleField = { key -> guarded { vm.toggleFieldForm(key) } })
                         1 -> ViewsTab(detail.views, detail.itemCount, state, vm)
                         else -> SettingsTab(detail.type.name, detail.type.description, detail.itemCount, state, vm)
                     }
@@ -241,38 +265,47 @@ fun TypeEditorScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FieldsTab(
     fields: List<FieldDefinition>,
     itemCount: Int,
-    typeId: Int,
     state: TypeEditorUiState,
     vm: TypeEditorViewModel,
-    fieldCount: Int,
-    viewCount: Int,
     onToggleField: (Int?) -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val editFocus = remember { mutableStateMapOf<Int, FocusRequester>() }
+    var pendingEditFocus by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(fields, pendingEditFocus) {
+        val id = pendingEditFocus ?: return@LaunchedEffect
+        editFocus[id]?.let { req -> runCatching { req.requestFocus() } }
+        pendingEditFocus = null
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             SecondaryButton(
                 text = "Adicionar campo",
                 onClick = { onToggleField(-1) },
-                enabled = fieldCount < 50 && state.expandedFieldKey != -1,
+                enabled = fields.size < 50 && state.expandedFieldKey != -1,
             )
-            Text("$fieldCount/50 campos · $itemCount itens", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${fields.size}/50 campos · " + pluralStringResource(R.plurals.items_count, itemCount, itemCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (state.expandedFieldKey == -1) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(12.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Novo campo", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     FieldEditorForm(
                         existing = null,
@@ -288,57 +321,73 @@ private fun FieldsTab(
             }
         }
         fields.forEachIndexed { index, field ->
+            val editRequester = remember(field.id) { FocusRequester() }
+            DisposableEffect(field.id) {
+                editFocus[field.id] = editRequester
+                onDispose { editFocus.remove(field.id) }
+            }
+            key(field.id) {
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(field.name, style = MaterialTheme.typography.titleMedium)
-                                if (field.isSystem) {
-                                    Text("🔒 sistema", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                            Text(
-                                "${fieldTypeLabel(field.fieldType)} · ${if (field.required) "obrigatório" else "opcional"} · posição ${field.position + 1} · ${field.usageCount} uso(s)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            field.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (field.isSystem) Badge("Sistema")
+                    }
+                    val usageText = if (field.usageCount == 1) "1 uso" else "${field.usageCount} usos"
+                    Text(
+                        "${fieldTypeLabel(field.fieldType)} · ${if (field.required) "obrigatório" else "opcional"} · posição ${field.position + 1} · $usageText",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         IconButton(
-                            onClick = { vm.moveField(field, -1) },
+                            onClick = { pendingEditFocus = field.id; vm.moveField(field, -1) },
                             enabled = index > 0,
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Mover campo ${field.name} para cima")
                         }
                         IconButton(
-                            onClick = { vm.moveField(field, 1) },
+                            onClick = { pendingEditFocus = field.id; vm.moveField(field, 1) },
                             enabled = index < fields.lastIndex,
                             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Mover campo ${field.name} para baixo")
                         }
-                        IconButton(
-                            onClick = { onToggleField(field.id) },
-                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Text(if (state.expandedFieldKey == field.id) "Fechar" else "Editar", style = MaterialTheme.typography.labelLarge)
-                        }
+                        val editLabel = if (state.expandedFieldKey == field.id) "Fechar" else "Editar"
+                        SecondaryButton(
+                            text = editLabel,
+                            onClick = { pendingEditFocus = field.id; onToggleField(field.id) },
+                            modifier = Modifier
+                                .focusRequester(editRequester)
+                                .semantics { contentDescription = "$editLabel campo ${field.name}" },
+                        )
                         if (!field.isSystem) {
-                            IconButton(
+                            GhostButton(
+                                text = "Excluir campo",
                                 onClick = { vm.requestDeleteField(field) },
-                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Excluir campo ${field.name}")
-                            }
+                                modifier = Modifier.semantics { contentDescription = "Excluir campo ${field.name}" },
+                            )
                         }
                     }
                     if (state.expandedFieldKey == field.id) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         FieldEditorForm(
                             existing = field,
                             allTags = state.allTags,
@@ -351,6 +400,7 @@ private fun FieldsTab(
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -386,6 +436,7 @@ private fun ViewsTab(
             )
         }
         views.forEachIndexed { index, view ->
+            key(view.id) {
             ViewEditorRow(
                 view = view,
                 index = index,
@@ -398,6 +449,7 @@ private fun ViewsTab(
                 onMoveDown = { vm.moveView(view, 1) },
                 onDelete = { vm.requestDeleteView(view) },
             )
+            }
         }
         Text("Adicionar view", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
         CollectorTextField(
@@ -416,6 +468,7 @@ private fun ViewsTab(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ViewEditorRow(
     view: ImageView,
@@ -437,38 +490,58 @@ private fun ViewEditorRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CollectorTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = "Nome da view",
-                    error = error,
-                    enabled = !saving,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onMoveUp, enabled = index > 0 && !saving, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CollectorTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = "Nome da view",
+                error = error,
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                IconButton(
+                    onClick = onMoveUp,
+                    enabled = index > 0 && !saving,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Mover view ${view.name} para cima")
                 }
-                IconButton(onClick = onMoveDown, enabled = index < total - 1 && !saving, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+                IconButton(
+                    onClick = onMoveDown,
+                    enabled = index < total - 1 && !saving,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Mover view ${view.name} para baixo")
                 }
-                IconButton(onClick = onDelete, enabled = canDelete && !saving, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = "Excluir view ${view.name}")
+                if (dirty) {
+                    PrimaryButton(
+                        "Salvar view",
+                        onClick = { onSave(name.trim()) },
+                        enabled = !saving,
+                        loading = saving,
+                        modifier = Modifier.semantics { contentDescription = "Salvar view ${view.name}" },
+                    )
                 }
+                GhostButton(
+                    text = "Excluir view",
+                    onClick = onDelete,
+                    enabled = canDelete && !saving,
+                    modifier = Modifier.semantics { contentDescription = "Excluir view ${view.name}" },
+                )
             }
             if (!canDelete) {
                 Text(
                     if (total <= 1) "Última view: não pode ser excluída." else "Possui ${view.usageCount} imagem(ns): não pode ser excluída.",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (dirty) {
-                PrimaryButton("Salvar view", onClick = { onSave(name.trim()) }, enabled = !saving, loading = saving)
             }
         }
     }

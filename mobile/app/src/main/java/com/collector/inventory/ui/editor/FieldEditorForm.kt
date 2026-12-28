@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -97,41 +100,39 @@ fun FieldEditorForm(
         mutableStateListOf<SelectOption>().apply { addAll(existing?.options.orEmpty()) }
     }
     val initialDefault = existing?.defaultValue
-    var defaultText by remember(existing?.id) {
-        mutableStateOf(
-            when (initialType) {
-                FieldType.DATE -> (initialDefault as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { isoToDisplayDate(it) } ?: ""
-                FieldType.TEXT, FieldType.TEXTAREA, FieldType.URL, FieldType.INTEGER, FieldType.DECIMAL ->
-                    (initialDefault as? JsonPrimitive)?.content ?: ""
-                else -> ""
-            }
-        )
+    val initialDefaultText = when (initialType) {
+        FieldType.DATE -> (initialDefault as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { isoToDisplayDate(it) } ?: ""
+        FieldType.TEXT, FieldType.TEXTAREA, FieldType.URL, FieldType.INTEGER, FieldType.DECIMAL ->
+            (initialDefault as? JsonPrimitive)?.content ?: ""
+        else -> ""
     }
-    var defaultBool by remember(existing?.id) {
-        mutableStateOf((initialDefault as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull)
-    }
-    var defaultSelectId by remember(existing?.id) {
-        mutableStateOf((initialDefault as? JsonPrimitive)?.takeIf { it.isString }?.content)
-    }
-    var defaultTagIds by remember(existing?.id) {
-        mutableStateOf(
-            (initialDefault as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.content?.toIntOrNull() }.orEmpty()
-        )
-    }
+    val initialDefaultBool = (initialDefault as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
+    val initialDefaultSelectId = (initialDefault as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val initialDefaultTagIds =
+        (initialDefault as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> !p.isString }?.content?.toIntOrNull() }.orEmpty()
+    var defaultText by remember(existing?.id) { mutableStateOf(initialDefaultText) }
+    var defaultBool by remember(existing?.id) { mutableStateOf(initialDefaultBool) }
+    var defaultSelectId by remember(existing?.id) { mutableStateOf(initialDefaultSelectId) }
+    var defaultTagIds by remember(existing?.id) { mutableStateOf(initialDefaultTagIds) }
     var localError by remember { mutableStateOf<String?>(null) }
     var showDiscard by remember { mutableStateOf(false) }
 
-    val initialSnapshot = remember(existing?.id) {
-        listOf(
-            existing?.name ?: "", initialType.wire, (existing?.required ?: false).toString(),
-            existing?.position?.toString() ?: "", existing?.options?.toString() ?: "",
-            initialDefault?.toString() ?: "",
-        ).joinToString("|")
-    }
-    val snapshot = listOf(
+    fun snapshotOf(
+        name: String, typeWire: String, required: Boolean, positionText: String,
+        options: List<SelectOption>, defaultText: String, defaultBool: Boolean?,
+        defaultSelectId: String?, defaultTagIds: List<Int>,
+    ): String = listOf(
         name, typeWire, required.toString(), positionText, options.toString(),
         listOf(defaultText, defaultBool?.toString() ?: "", defaultSelectId ?: "", defaultTagIds.toString()).joinToString("|"),
     ).joinToString("|")
+    val initialSnapshot = remember(existing?.id) {
+        snapshotOf(
+            existing?.name ?: "", initialType.wire, existing?.required ?: false,
+            existing?.position?.toString() ?: "", existing?.options.orEmpty(),
+            initialDefaultText, initialDefaultBool, initialDefaultSelectId, initialDefaultTagIds,
+        )
+    }
+    val snapshot = snapshotOf(name, typeWire, required, positionText, options.toList(), defaultText, defaultBool, defaultSelectId, defaultTagIds)
     val isDirty = snapshot != initialSnapshot
     LaunchedEffect(isDirty) { onDirtyChange(isDirty) }
     DisposableEffect(Unit) { onDispose { onDirtyChange(false) } }
@@ -206,7 +207,7 @@ fun FieldEditorForm(
                     CollectorTextField(
                         value = option.label,
                         onValueChange = { label -> options[index] = option.copy(label = label) },
-                        label = "Label (${option.id})",
+                        label = "Opção ${index + 1}",
                         enabled = !saving,
                         modifier = Modifier.weight(1f),
                     )
@@ -215,7 +216,7 @@ fun FieldEditorForm(
                         enabled = !saving,
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Remover opção ${option.label}")
+                        Icon(Icons.Default.Close, contentDescription = "Remover opção ${option.label.ifBlank { "sem nome" }}")
                     }
                 }
             }
@@ -279,12 +280,16 @@ fun FieldEditorForm(
                 } else {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         allTags.forEach { tag ->
+                            val selectedTag = tag.id in defaultTagIds
                             FilterChip(
-                                selected = tag.id in defaultTagIds,
+                                selected = selectedTag,
                                 onClick = {
-                                    defaultTagIds = if (tag.id in defaultTagIds) defaultTagIds - tag.id else defaultTagIds + tag.id
+                                    defaultTagIds = if (selectedTag) defaultTagIds - tag.id else defaultTagIds + tag.id
                                 },
                                 label = { Text(tag.name) },
+                                leadingIcon = if (selectedTag) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                                } else null,
                                 enabled = !saving,
                             )
                         }
@@ -299,7 +304,10 @@ fun FieldEditorForm(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             SecondaryButton(
                 text = "Cancelar",
                 onClick = { if (isDirty) showDiscard = true else onCancel() },

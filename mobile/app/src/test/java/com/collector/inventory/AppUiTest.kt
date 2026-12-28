@@ -60,7 +60,7 @@ class AppUiTest {
             compose.onAllNodesWithText("Nenhum item ainda").fetchSemanticsNodes().isNotEmpty()
         }
         // Go to types and open the editor.
-        compose.onNodeWithText("HQ ▾").performClick()
+        compose.onNodeWithText("HQ").performClick()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Gerenciar tipos…").fetchSemanticsNodes().isNotEmpty()
         }
