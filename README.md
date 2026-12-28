@@ -92,6 +92,8 @@ frontend/                React 19 + TypeScript + Vite
 docs/plans/              planos de planejamento, revisão e entrega
 docs/briefing/           briefing original e transcrições
 scripts/smoke.mjs        smoke test da API (Node 22+, sem dependências)
+scripts/seed-demo.mjs    demo com os dados de docs/briefing/images/Transcript*.md
+scripts/push-branches.sh envia todas as branches locais para o remoto
 scripts/backup.sh        backup manual (pg_dump + volume MinIO)
 docker-compose.yml       db, storage, back, front
 .env.example             modelo de variáveis de ambiente
@@ -108,6 +110,9 @@ cd frontend && npm ci && npm run build
 
 # Smoke test da API contra a stack no ar (cria e remove um tipo de teste; as tags do teste permanecem)
 node scripts/smoke.mjs
+
+# Demo com os dados dos transcripts (tipos Moedas e Cédulas; --reset recria apenas esses dois)
+node scripts/seed-demo.mjs --reset
 ```
 
 Ver evidências de verificação (API, UI, acessibilidade e responsividade) em [`docs/plans/poc-delivery.md`](docs/plans/poc-delivery.md).
