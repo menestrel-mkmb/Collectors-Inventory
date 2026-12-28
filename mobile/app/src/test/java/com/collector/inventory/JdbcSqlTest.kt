@@ -66,12 +66,16 @@ class JdbcSqlTest {
             } catch (_: SQLException) {
             }
 
-            // JSON1 json_remove preserves other values / types
-            st.execute("UPDATE items SET custom_data = json_remove(custom_data, '$.\"1\"') WHERE id = 1")
-            st.executeQuery("SELECT custom_data, json_type(custom_data, '$.\"1\"') FROM items WHERE id = 1").use { rs ->
+            // JSON1 json_remove preserves other values / types (same expression used by field deletion)
+            st.execute(
+                "UPDATE items SET custom_data = json_remove(custom_data, '\$.\"' || 1 || '\"'), updated_at = 2 " +
+                    "WHERE collection_type_id = 1 AND json_type(custom_data, '\$.\"' || 1 || '\"') IS NOT NULL"
+            )
+            st.executeQuery("SELECT custom_data, json_type(custom_data, '$.\"1\"'), updated_at FROM items WHERE id = 1").use { rs ->
                 assertTrue(rs.next())
                 assertEquals("{\"other\":\"x\"}", rs.getString(1))
                 assertEquals(null, rs.getString(2))
+                assertEquals(2, rs.getInt(3))
             }
 
             // RESTRICT blocks deleting type with items
