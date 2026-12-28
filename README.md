@@ -79,6 +79,23 @@ Prefixo `/api`, proxy pelo nginx (`http://127.0.0.1:8080/api/...`). Contrato com
 
 Erros seguem `{ statusCode, code, message, details?, requestId }`; exemplos de detalhe usam `field` como `name`, `quantity`, `customData.<fieldId>`, `image_<viewId>`, `filters[i]...`.
 
+## App Android (standalone/offline)
+
+Além do web, o repositório tem um app **Android nativo** em `mobile/` (projeto Gradle próprio, sem NestJS/nginx/Docker/HTTP/sincronização). Ele porta as regras de domínio do backend para Kotlin, usa Room/SQLite empacotado (JSON1, `PRAGMA foreign_keys=ON`, WAL) e guarda as imagens no armazenamento privado (`filesDir`). É single-user, sem permissão de INTERNET, `allowBackup=false` (desinstalar/limpar dados apaga o acervo) e tema claro “ficha de catálogo”.
+
+- Stack: Kotlin, Jetpack Compose + Material 3, Navigation Compose, Room 2.8.5 + KSP + `sqlite-bundled`, `kotlinx.serialization`, Coroutines/Flow, ViewModel, Coil 3, DI manual.
+- Build/test (JDK 21 e Android SDK com `platforms;android-37.2` + `build-tools;37.0.0`):
+  ```bash
+  export JAVA_HOME=~/.local/share/jdk21
+  export ANDROID_HOME=~/Android/Sdk
+  cd mobile
+  ./gradlew assembleDebug          # APK em app/build/outputs/apk/debug/app-debug.apk
+  ./gradlew testDebugUnitTest      # testes JVM/Robolectric (validador, filtros, Room, imagens, UI)
+  ./gradlew lintDebug
+  adb install -r app/build/outputs/apk/debug/app-debug.apk   # com device/emulador
+  ```
+- Planejamento, revisões e status de verificação (incluindo o gate pendente em emulador/dispositivo para TalkBack, IME/back preditivo, Photo Picker, morte de processo e fonte 200%): [`docs/plans/android-delivery.md`](docs/plans/android-delivery.md), [`android-sketch.md`](docs/plans/android-sketch.md), [`android-implementation.md`](docs/plans/android-implementation.md) e [`android-reviews.md`](docs/plans/android-reviews.md).
+
 ## Estrutura do repositório
 
 ```
@@ -89,7 +106,11 @@ backend/                 NestJS 11 + Prisma 6 + SDK S3 (MinIO)
 frontend/                React 19 + TypeScript + Vite
   src/                   api, components, hooks, lib, pages, styles (tokens/global)
   nginx.conf             SPA + proxy /api + headers/CSP + erros JSON
-docs/plans/              planos de planejamento, revisão e entrega
+mobile/                  App Android Kotlin/Compose, Room/SQLite e storage privado
+  app/src/main/java/     camadas data/, domain/, ui/ e AppContainer/App
+  app/src/test/          testes JVM/Robolectric (domínio, SQL, imagens, Compose)
+  app/schemas/           schema Room exportado (versionado)
+docs/plans/              planos de planejamento, revisão e entrega (web e Android)
 docs/briefing/           briefing original e transcrições
 scripts/smoke.mjs        smoke test da API (Node 22+, sem dependências)
 scripts/backup.sh        backup manual (pg_dump + volume MinIO)
