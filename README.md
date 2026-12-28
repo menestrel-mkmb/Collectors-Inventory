@@ -6,11 +6,28 @@ Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing
 
 ## Stack e arquitetura
 
-- **Backend:** NestJS local, conectado ao PostgreSQL local.
-- **Frontend:** Vite consumindo a API em `localhost`. Framework (React/Vue/Svelte) ainda não definido.
+- **Backend:** NestJS, conectado ao PostgreSQL.
+- **Frontend:** Vite consumindo a API. Framework (React/Vue/Svelte) ainda não definido.
 - **Banco:** PostgreSQL.
-- **Empacotamento:** opcional via Electron/Tauri ou `docker-compose` (`postgres` + `api` + Vite em dev); não faz parte do núcleo.
+- **Storage:** MinIO, compatível com S3 e rodando offline.
+- **Orquestração:** um único `docker-compose` com quatro serviços: `db` (PostgreSQL), `storage` (MinIO), `back` (NestJS) e `front` (build do Vite servido por nginx, com proxy `/api` para `back`).
 - **Escopo:** single-user, sem autenticação/multiusuário nesta fase.
+- **Desktop (Tauri):** fora do escopo por enquanto. Empacotar PostgreSQL + MinIO + NestJS como sidecars é pesado; um app Tauri standalone exigiria rever a stack (SQLite + imagens em pasta local).
+
+## Infraestrutura (Docker Compose)
+
+| Serviço | Papel | Volume |
+|---|---|---|
+| `db` | PostgreSQL | `pgdata` |
+| `storage` | MinIO (API S3 na porta 9000, console na 9001) | `minio_data` |
+| `back` | NestJS; acessa `db` e `http://storage:9000` | — |
+| `front` | nginx servindo o build do Vite e fazendo proxy de `/api` para `back` | — |
+
+- Bucket `item-images` criado na inicialização da API ou por um container `minio/mc`.
+- O NestJS acessa o MinIO com o SDK S3, usando `forcePathStyle: true`.
+- O browser acessa as imagens via proxy/streaming da API (ou URLs pré-assinadas com endpoint público configurável, separado do endpoint interno `http://storage:9000`).
+- `item_images.file_path` guarda a chave do objeto no bucket.
+- Licença do MinIO Community: AGPLv3 (relevante apenas se o app for distribuído).
 
 ## Modelo de dados
 
@@ -19,7 +36,7 @@ Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing
 | `collection_types` | Tipos de coleção (`id`, `name` único, `description`, timestamps). |
 | `field_definitions` | Campos do template (`collection_type_id`, `name`, `field_type`, `required`, `options` JSONB, `default_value` JSONB, `position`, `is_system`, timestamps). Único por `(collection_type_id, name)`. |
 | `items` | Itens (`collection_type_id`, `name` denormalizado, `custom_data` JSONB, timestamps). |
-| `item_images` | Imagens do item (`item_id`, `file_path`, `is_primary`, `position`, `created_at`). |
+| `item_images` | Imagens do item (`item_id`, `file_path` com a chave do objeto no bucket, `is_primary`, `position`, `created_at`). |
 | `tags` | Tags globais (`id`, `name` único, `created_at`). |
 | `item_tags` | Associação N:N item↔tag (PK composta `(item_id, tag_id)`). |
 
@@ -36,9 +53,9 @@ Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing
 | Tipos de campo | `text`, `textarea`, `integer`, `decimal`, `date`, `boolean`, `select`, `tags`, `url` | `select` com `options` em JSONB é o único mecanismo de lista fixa. Não existe `multiselect`; `tags` cobre valores múltiplos. |
 | Tags | Modelo N:N com `tags`; `custom_data` guarda array de **ids** de tag | Permite filtrar por tag e manter leitura rápida do item completo no JSONB. |
 | Filtros dinâmicos | `GET /items` recebe `collectionTypeId`, `filters: [{ fieldId, op, value }]`, `page` e `pageSize`; `ItemsFilterService` traduz para SQL JSONB sempre parametrizado | Evita interpolar valores no SQL e atende ao volume esperado (centenas a milhares de itens) sem busca dedicada. |
-| Imagens | Arquivos em disco local; banco guarda o caminho. Validação de tipo (jpg/png/webp), tamanho e limite por item; uma imagem `is_primary` para thumbnail | Simples para uso local; exclusão remove o arquivo do storage. |
+| Imagens | Upload para o bucket `item-images` no MinIO; banco guarda a chave do objeto. Validação de tipo (jpg/png/webp), tamanho e limite por item; uma imagem `is_primary` para thumbnail | Offline e com API S3, permitindo trocar por S3/Supabase Storage no futuro sem mudar o modelo de dados. Exclusão remove o objeto do bucket. |
 | Validação | Centralizada na aplicação em um validador de `field_type` | Evita duplicar regras entre telas e serviços. |
-| Exclusões | Item: cascata em imagens e valores (e arquivos). Campo removido: cascata nos valores correspondentes, com aviso. Tipo de coleção: bloquear se houver itens; oferecer exclusão forçada com cascata | Segurança por padrão. |
+| Exclusões | Item: cascata em imagens e valores (e objetos no bucket). Campo removido: cascata nos valores correspondentes, com aviso. Tipo de coleção: bloquear se houver itens; oferecer exclusão forçada com cascata | Segurança por padrão. |
 
 ## Regras dos campos de sistema
 
@@ -72,5 +89,5 @@ Resumo consolidado das decisões registradas em [`docs/briefing/`](docs/briefing
 ## Em aberto
 
 - **`item_tags`:** manter a tabela como índice de busca para tags, ou dispensá-la e filtrar apenas por `custom_data` com índice GIN. O briefing recomenda mantê-la somente se houver listagens frequentes por tag.
-- **Frontend:** escolha do framework (React/Vue/Svelte) e forma de empacotamento desktop.
+- **Frontend:** escolha do framework (React/Vue/Svelte).
 - **Próximos detalhamentos:** serviço de filtros dinâmicos no NestJS, módulo de `field_definitions`, upload de imagens, formulário dinâmico no frontend e schema Prisma completo.
