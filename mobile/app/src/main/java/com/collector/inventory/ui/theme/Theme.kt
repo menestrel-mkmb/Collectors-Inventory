@@ -6,12 +6,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 
 @Composable
 fun CollectorTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalCollectorColors provides CollectorColors()) {
-        MaterialTheme(
-            colorScheme = CollectorColorScheme,
-            typography = CollectorTypography,
-            shapes = CollectorShapes,
-            content = content,
-        )
+    ProvideLayoutClass {
+        CompositionLocalProvider(LocalCollectorColors provides CollectorColors()) {
+            MaterialTheme(
+                colorScheme = CollectorColorScheme,
+                typography = CollectorTypography,
+                shapes = CollectorShapes,
+                content = content,
+            )
+        }
     }
 }
