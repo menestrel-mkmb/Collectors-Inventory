@@ -38,6 +38,7 @@ interface CollectionTypeRepository {
     ): Int
     suspend fun updateField(field: FieldDefinition, optionsJson: String?, defaultValueJson: String?, now: Long)
     suspend fun deleteField(fieldId: Int)
+    suspend fun updateFieldPosition(fieldId: Int, position: Int, now: Long)
     suspend fun countFields(typeId: Int): Int
     suspend fun maxFieldPosition(typeId: Int): Int?
     suspend fun countFieldUsage(fieldId: Int): Int
@@ -78,6 +79,7 @@ interface ItemRepository {
     suspend fun replaceItemTags(itemId: Int, tagIds: Set<Int>)
     suspend fun getItemsByIds(ids: List<Int>): List<ItemSummary>
     suspend fun getImageKeysForItem(itemId: Int): List<String>
+    suspend fun deleteItemsForType(typeId: Int): Int
     suspend fun getMissingImageRows(itemIds: List<Int>): List<Pair<Int, String>>
     suspend fun getImageKeysByItems(itemIds: List<Int>): Map<Int, List<String>>
 }

@@ -165,6 +165,9 @@ class RoomCollectionTypeRepository(
 
     override suspend fun deleteField(fieldId: Int) = dao.deleteField(fieldId)
 
+    override suspend fun updateFieldPosition(fieldId: Int, position: Int, now: Long) =
+        dao.updateFieldPosition(fieldId, position, now)
+
     override suspend fun countFields(typeId: Int): Int = dao.countFields(typeId)
 
     override suspend fun maxFieldPosition(typeId: Int): Int? = dao.maxFieldPosition(typeId)

@@ -32,7 +32,8 @@ class LocalImageStore(
     }
 
     suspend fun stageStream(input: InputStream): StagedImage = withContext(Dispatchers.IO) {
-        if (filesDir.usableSpace < MIN_FREE_BYTES) {
+        filesDir.mkdirs()
+        if (filesDir.usableSpace in 1..<MIN_FREE_BYTES) {
             throw DomainError(ErrorCodes.STORAGE_FULL, "Espaço insuficiente no aparelho.")
         }
         stagingDir.mkdirs()
