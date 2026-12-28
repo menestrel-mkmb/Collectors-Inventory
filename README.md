@@ -106,7 +106,7 @@ cd backend && npm ci && npx prisma generate && npm test && npm run build
 # Frontend (typecheck + build)
 cd frontend && npm ci && npm run build
 
-# Smoke test da API contra a stack no ar (cria e remove os próprios dados)
+# Smoke test da API contra a stack no ar (cria e remove um tipo de teste; as tags do teste permanecem)
 node scripts/smoke.mjs
 ```
 
