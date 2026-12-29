@@ -41,7 +41,7 @@ docker compose down        # para os serviços; preserva os volumes
 - **Busca e filtros dinâmicos**: `GET /api/items` com `collectionTypeId` obrigatório, busca `q`, filtros JSON `[{fieldId, op, value}]` (`eq`, `contains`, `in`, `gte`, `lte` conforme o tipo), paginação determinística, `totalItems` e `totalQuantity` (`SUM(quantity)`) no mesmo `WHERE`. SQL sempre parametrizado; GIN em `custom_data`.
 - **Tags**: globais, únicas case-insensitive, com índice `item_tags` sincronizado na transação do item/campo. Endpoints de associação avulsa em `/api/items/:id/tags`.
 - **Exclusões**: item remove imagens do bucket e associações; campo remove valores; tipo força remove apenas as chaves dos itens daquele tipo (nunca prefixo global).
-- **Interface**: rotas `/itens`, `/itens/novo`, `/itens/:id/editar`, `/tipos`, `/tipos/:id`; tema claro "ficha de catálogo", responsiva (320px→desktop), WCAG 2.2 AA (foco visível, diálogos nativos acessíveis, erros com resumo e vínculo, live regions, alvos de toque, zoom/reflow).
+- **Interface**: rotas `/itens`, `/itens/novo`, `/itens/:id/editar`, `/tipos`, `/tipos/:id`; tema MINSTREL/Nord claro e escuro (seletor Sistema/Claro/Escuro no sidebar, persistido em `localStorage`), fontes `briefing` empacotadas localmente, responsiva (320px→desktop), WCAG 2.2 AA (foco visível, diálogos nativos acessíveis, erros com resumo e vínculo, live regions, alvos de toque, zoom/reflow).
 - **Operação**: logs estruturados com `requestId` e rotação (`json-file` 10MB×3), healthcheck com timeout, proteção de origem (`Origin` não local → `403`), headers de segurança/CSP no nginx, erros 413/502 do proxy em JSON, imagens base fixadas por digest e lockfiles commitados.
 
 ### Limites e decisões conhecidas
@@ -79,9 +79,15 @@ Prefixo `/api`, proxy pelo nginx (`http://127.0.0.1:8080/api/...`). Contrato com
 
 Erros seguem `{ statusCode, code, message, details?, requestId }`; exemplos de detalhe usam `field` como `name`, `quantity`, `customData.<fieldId>`, `image_<viewId>`, `filters[i]...`.
 
+## Tema e design system (MINSTREL)
+
+- **Web**: `frontend/src/styles/tokens.css` é o adaptador local (primitivas Nord e escalas → tokens semânticos claro/escuro → tokens de componente); `fonts.css` + `public/fonts/` trazem o kit `briefing` (Oxanium/Open Sans/Noto Sans Mono, OFL, subset latin). `[data-theme='light'|'dark']` e `[data-font-kit='briefing']` ficam no `<html>`; `npm run check:contrast` valida os pares WCAG AA dos dois temas. O kit alternativo `nord-default` não é empacotado.
+- **Android**: `mobile/app/src/main/java/com/collector/inventory/ui/theme/` mapeia os papéis semânticos para `ColorScheme` claro/escuro completos + `CollectorColors` (sem dynamic color, `surfaceTint = surface`), `Typography` com fontes do kit `briefing` em `res/font` e `Shapes` na escala Minstrel; `res/values*` define splash/janela/barras e o launcher em Nord. `TokenParityTest` compara tokens e contraste com o CSS web; `chart-*`/`syntax-*` e Noto Sans Mono não são usados no app (sem gráficos/editor de código).
+- **Tema**: o padrão é seguir o sistema; na web o override é o seletor do sidebar e no app é **Aparência…** (menu do título do catálogo e menu overflow de Tipos), persistido localmente.
+
 ## App Android (standalone/offline)
 
-Além do web, o repositório tem um app **Android nativo** em `mobile/` (projeto Gradle próprio, sem NestJS/nginx/Docker/HTTP/sincronização). Ele porta as regras de domínio do backend para Kotlin, usa Room/SQLite empacotado (JSON1, `PRAGMA foreign_keys=ON`, WAL) e guarda as imagens no armazenamento privado (`filesDir`). É single-user, sem permissão de INTERNET, `allowBackup=false` (desinstalar/limpar dados apaga o acervo) e tema claro “ficha de catálogo”.
+Além do web, o repositório tem um app **Android nativo** em `mobile/` (projeto Gradle próprio, sem NestJS/nginx/Docker/HTTP/sincronização). Ele porta as regras de domínio do backend para Kotlin, usa Room/SQLite empacotado (JSON1, `PRAGMA foreign_keys=ON`, WAL) e guarda as imagens no armazenamento privado (`filesDir`). É single-user, sem permissão de INTERNET, `allowBackup=false` (desinstalar/limpar dados apaga o acervo) e tema MINSTREL/Nord claro e escuro que segue o sistema por padrão, com override persistido (Sistema/Claro/Escuro) em **Aparência…**.
 
 - Stack: Kotlin, Jetpack Compose + Material 3, Navigation Compose, Room 2.8.5 + KSP + `sqlite-bundled`, `kotlinx.serialization`, Coroutines/Flow, ViewModel, Coil 3, DI manual.
 - Build/test (JDK 21 e Android SDK com `platforms;android-37.2` + `build-tools;37.0.0`):
