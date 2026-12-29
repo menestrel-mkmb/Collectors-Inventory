@@ -2,83 +2,54 @@ package com.collector.inventory.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.collector.inventory.R
 
-private val Serif = FontFamily.Serif
-private val Sans = FontFamily.SansSerif
-private val Mono = FontFamily.Monospace
+private val Oxanium = FontFamily(
+    Font(R.font.oxanium_600, FontWeight.SemiBold),
+    Font(R.font.oxanium_700, FontWeight.Bold),
+)
 
+private val OpenSans = FontFamily(
+    Font(R.font.open_sans_400, FontWeight.Normal),
+    Font(R.font.open_sans_500, FontWeight.Medium),
+    Font(R.font.open_sans_600, FontWeight.SemiBold),
+)
+
+private fun heading(size: Int, lineHeight: Int) = TextStyle(
+    fontFamily = Oxanium,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = 0.sp,
+)
+
+private fun body(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = OpenSans,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = 0.sp,
+)
+
+// MINSTREL type scale recalibrated to sp (headings 1.2, body 1.6; labels 1.2).
 val CollectorTypography = Typography(
-    headlineSmall = TextStyle(
-        fontFamily = Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
+    displayLarge = heading(48, 58),
+    displayMedium = heading(36, 43),
+    displaySmall = heading(30, 36),
+    headlineLarge = heading(30, 36),
+    headlineMedium = heading(24, 29),
+    headlineSmall = heading(24, 29),
+    titleLarge = heading(20, 24),
+    titleMedium = body(16, 19, FontWeight.SemiBold),
+    titleSmall = body(14, 17, FontWeight.SemiBold),
+    bodyLarge = body(16, 26),
+    bodyMedium = body(14, 22),
+    bodySmall = body(12, 19),
+    labelLarge = body(14, 17, FontWeight.Medium),
+    labelMedium = body(12, 14, FontWeight.Medium),
+    labelSmall = body(12, 14, FontWeight.Medium),
 )

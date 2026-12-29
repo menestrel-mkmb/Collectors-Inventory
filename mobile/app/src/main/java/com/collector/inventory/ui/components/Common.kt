@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,7 +57,6 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import com.collector.inventory.ui.theme.CollectorPalette
 import com.collector.inventory.ui.theme.LocalCollectorColors
 import com.collector.inventory.ui.theme.LocalLayoutClass
 import com.collector.inventory.ui.theme.LayoutClass
@@ -74,7 +72,7 @@ fun LocalImage(
     val context = LocalContext.current
     val colors = LocalCollectorColors.current
     Box(
-        modifier = modifier.background(CollectorPalette.Surface2, RoundedCornerShape(6.dp)),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
         if (file != null && file.isFile) {
@@ -217,7 +215,7 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(6.dp),
+        shape = MaterialTheme.shapes.small,
         modifier = modifier,
     ) {
         Text(

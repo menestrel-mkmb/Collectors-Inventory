@@ -82,6 +82,7 @@ import com.collector.inventory.domain.model.FieldType
 import com.collector.inventory.domain.model.ItemSummary
 import com.collector.inventory.domain.model.SystemKeys
 import com.collector.inventory.domain.model.Tag
+import com.collector.inventory.ui.components.AppearanceDialog
 import com.collector.inventory.ui.components.Badge
 import com.collector.inventory.ui.components.ConfirmDialog
 import com.collector.inventory.ui.components.ErrorBanner
@@ -147,6 +148,7 @@ fun CatalogScreen(
     val layout = LocalLayoutClass.current
     val singleColumn = configuration.screenWidthDp < 600 || configuration.fontScale >= 1.5f
     val stackedHeader = configuration.screenWidthDp < 360 || configuration.fontScale >= 1.5f
+    var appearanceOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(typeId) { container.setLastTypeId(typeId) }
     LaunchedEffect(Unit) {
@@ -231,6 +233,14 @@ fun CatalogScreen(
                                 onClick = {
                                     menuOpen = false
                                     navController.navigate(TypesRoute)
+                                },
+                                modifier = Modifier.sizeIn(minHeight = 48.dp),
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Aparência…") },
+                                onClick = {
+                                    menuOpen = false
+                                    appearanceOpen = true
                                 },
                                 modifier = Modifier.sizeIn(minHeight = 48.dp),
                             )
@@ -464,6 +474,10 @@ fun CatalogScreen(
                 }
             }
         }
+    }
+
+    if (appearanceOpen) {
+        AppearanceDialog(onDismiss = { appearanceOpen = false })
     }
 
     if (state.showFilters) {

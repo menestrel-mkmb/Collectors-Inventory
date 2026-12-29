@@ -20,6 +20,7 @@ import com.collector.inventory.domain.service.ItemService
 import com.collector.inventory.domain.service.MaintenanceService
 import com.collector.inventory.domain.service.TagService
 import com.collector.inventory.domain.validation.FieldValueValidator
+import com.collector.inventory.ui.theme.ThemeMode
 
 class AppContainer(
     context: Context,
@@ -62,7 +63,14 @@ class AppContainer(
         }.apply()
     }
 
+    fun themeMode(): ThemeMode = ThemeMode.fromStorage(prefs.getString(KEY_THEME_MODE, null))
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.storageValue).apply()
+    }
+
     companion object {
         private const val KEY_LAST_TYPE = "last_type_id"
+        private const val KEY_THEME_MODE = "theme_mode"
     }
 }
