@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../api/client';
+import { applyTheme, readThemeMode, saveThemeMode, watchSystemTheme } from '../lib/theme';
+import type { ThemeMode } from '../lib/theme';
 import type { CollectionTypeSummary } from '../types';
 
 export function AppShell() {
@@ -8,11 +10,18 @@ export function AppShell() {
   const [types, setTypes] = useState<CollectionTypeSummary[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readThemeMode());
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
 
   const params = new URLSearchParams(location.search);
   const activeTypeParam = params.get('tipo');
+
+  useEffect(() => {
+    applyTheme(themeMode);
+    if (themeMode !== 'system') return;
+    return watchSystemTheme(() => applyTheme('system'));
+  }, [themeMode]);
 
   useEffect(() => {
     let active = true;
@@ -175,6 +184,23 @@ export function AppShell() {
           </div>
 
           <p className="side-footnote">Uso local · um único usuário</p>
+
+          <label className="theme-picker">
+            <span className="side-heading">Tema</span>
+            <select
+              className="input theme-select"
+              value={themeMode}
+              onChange={(event) => {
+                const mode = event.target.value as ThemeMode;
+                setThemeMode(mode);
+                saveThemeMode(mode);
+              }}
+            >
+              <option value="system">Sistema</option>
+              <option value="light">Claro</option>
+              <option value="dark">Escuro</option>
+            </select>
+          </label>
         </aside>
 
         <div className="main-wrap">
