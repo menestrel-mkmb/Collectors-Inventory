@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -57,9 +58,12 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
+import com.collector.inventory.domain.repo.ImageStore
 import com.collector.inventory.ui.theme.LocalCollectorColors
 import com.collector.inventory.ui.theme.LocalLayoutClass
 import com.collector.inventory.ui.theme.LayoutClass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -96,6 +100,16 @@ fun LocalImage(
             )
         }
     }
+}
+
+@Composable
+fun rememberImageFile(key: String?, imageStore: ImageStore, staging: Boolean = false): File? {
+    val file by produceState<File?>(initialValue = null, key, staging) {
+        value = if (key == null) null else withContext(Dispatchers.IO) {
+            if (staging) imageStore.stagingFile(key) else imageStore.resolve(key)
+        }
+    }
+    return file
 }
 
 @Composable

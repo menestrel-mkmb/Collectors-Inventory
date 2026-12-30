@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import com.collector.inventory.ui.dataCall
 
 data class TypesUiState(
     val types: List<CollectionTypeSummary> = emptyList(),
@@ -47,7 +48,7 @@ class TypesViewModel(private val container: AppContainer) : ViewModel() {
     fun retry() {
         _state.value = _state.value.copy(loading = true, error = null)
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.listTypeSummaries() }
+            dataCall { container.collectionTypeService.listTypeSummaries() }
                 .onSuccess { _state.value = _state.value.copy(types = it, loading = false) }
                 .onFailure { _state.value = _state.value.copy(loading = false, error = "Não foi possível carregar os tipos.") }
         }
@@ -60,7 +61,7 @@ class TypesViewModel(private val container: AppContainer) : ViewModel() {
         if (_state.value.createSaving) return
         _state.value = _state.value.copy(createSaving = true, createError = null)
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.createType(name, description) }
+            dataCall { container.collectionTypeService.createType(name, description) }
                 .onSuccess { detail ->
                     _state.value = _state.value.copy(createSaving = false, createOpen = false, createdTypeId = detail.type.id)
                 }
@@ -95,7 +96,7 @@ class TypesViewModel(private val container: AppContainer) : ViewModel() {
         if (_state.value.deleteSaving) return
         _state.value = _state.value.copy(deleteSaving = true, deleteError = null)
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.deleteType(target.type.id, force = false) }
+            dataCall { container.collectionTypeService.deleteType(target.type.id, force = false) }
                 .onSuccess {
                     if (container.lastTypeId() == target.type.id) container.setLastTypeId(null)
                     _state.value = _state.value.copy(deleteSaving = false, deleteTarget = null, snackbar = "Tipo excluído.")

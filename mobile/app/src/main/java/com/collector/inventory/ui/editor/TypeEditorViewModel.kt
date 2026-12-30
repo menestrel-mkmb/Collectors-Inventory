@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.collector.inventory.ui.dataCall
 
 data class TypeEditorUiState(
     val loading: Boolean = true,
@@ -58,7 +59,7 @@ class TypeEditorViewModel(
         _state.value = _state.value.copy(tab = savedStateHandle.get<Int>("tab") ?: 0)
         load()
         viewModelScope.launch {
-            runCatching { container.tagService.list(null) }.onSuccess { tags ->
+            dataCall { container.tagService.list(null) }.onSuccess { tags ->
                 _state.value = _state.value.copy(allTags = tags)
             }
         }
@@ -66,7 +67,7 @@ class TypeEditorViewModel(
 
     private fun load() {
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.getTypeDetail(typeId) }
+            dataCall { container.collectionTypeService.getTypeDetail(typeId) }
                 .onSuccess { detail ->
                     _state.value = _state.value.copy(loading = false, loadError = null, detail = detail)
                 }
@@ -110,7 +111,7 @@ class TypeEditorViewModel(
         if (_state.value.savingField) return
         _state.value = _state.value.copy(savingField = true, fieldErrors = emptyMap(), fieldGeneralError = null)
         viewModelScope.launch {
-            runCatching {
+            dataCall {
                 if (fieldId == null && create != null) {
                     container.collectionTypeService.createField(typeId, create)
                 } else {
@@ -151,7 +152,7 @@ class TypeEditorViewModel(
     fun confirmDeleteField() {
         val field = _state.value.deleteFieldTarget ?: return
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.deleteField(typeId, field.id) }
+            dataCall { container.collectionTypeService.deleteField(typeId, field.id) }
                 .onSuccess {
                     _state.value = _state.value.copy(deleteFieldTarget = null, deleteFieldError = null, snackbar = "Campo excluído.")
                     load()
@@ -169,7 +170,7 @@ class TypeEditorViewModel(
         if (index < 0 || targetIndex !in fields.indices) return
         val other = fields[targetIndex]
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.reorderFields(typeId, field.id, other.id) }
+            dataCall { container.collectionTypeService.reorderFields(typeId, field.id, other.id) }
                 .onSuccess {
                     _state.value = _state.value.copy(snackbar = "Campo movido para posição ${targetIndex + 1} de ${fields.size}.")
                     load()
@@ -204,7 +205,7 @@ class TypeEditorViewModel(
     private fun addView(name: String) {
         _state.value = _state.value.copy(savingView = true, viewErrors = emptyMap())
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.createView(typeId, name) }
+            dataCall { container.collectionTypeService.createView(typeId, name) }
                 .onSuccess {
                     _state.value = _state.value.copy(savingView = false, viewErrors = emptyMap(), snackbar = "View adicionada.")
                     load()
@@ -223,7 +224,7 @@ class TypeEditorViewModel(
         if (_state.value.savingView) return
         _state.value = _state.value.copy(savingView = true, viewErrors = emptyMap())
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.updateView(typeId, view.id, name = name) }
+            dataCall { container.collectionTypeService.updateView(typeId, view.id, name = name) }
                 .onSuccess {
                     _state.value = _state.value.copy(savingView = false, snackbar = "View salva.")
                     setDirty("view_${view.id}", false)
@@ -247,7 +248,7 @@ class TypeEditorViewModel(
     fun confirmDeleteView() {
         val view = _state.value.deleteViewTarget ?: return
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.deleteView(typeId, view.id) }
+            dataCall { container.collectionTypeService.deleteView(typeId, view.id) }
                 .onSuccess {
                     _state.value = _state.value.copy(deleteViewTarget = null, snackbar = "View excluída.")
                     load()
@@ -268,7 +269,7 @@ class TypeEditorViewModel(
         if (index < 0 || targetIndex !in views.indices) return
         val other = views[targetIndex]
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.reorderViews(typeId, view.id, other.id) }
+            dataCall { container.collectionTypeService.reorderViews(typeId, view.id, other.id) }
                 .onSuccess {
                     _state.value = _state.value.copy(snackbar = "View movida para posição ${targetIndex + 1} de ${views.size}.")
                     load()
@@ -284,7 +285,7 @@ class TypeEditorViewModel(
         if (_state.value.savingType) return
         _state.value = _state.value.copy(savingType = true, typeErrors = emptyMap(), typeError = null)
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.updateType(typeId, name, description, updateDescription = true) }
+            dataCall { container.collectionTypeService.updateType(typeId, name, description, updateDescription = true) }
                 .onSuccess {
                     _state.value = _state.value.copy(savingType = false, snackbar = "Dados do tipo salvos.")
                     setDirty("type", false)
@@ -310,7 +311,7 @@ class TypeEditorViewModel(
         if (_state.value.deletingType) return
         _state.value = _state.value.copy(deletingType = true, deleteTypeError = null)
         viewModelScope.launch {
-            runCatching { container.collectionTypeService.deleteType(typeId, force) }
+            dataCall { container.collectionTypeService.deleteType(typeId, force) }
                 .onSuccess {
                     if (container.lastTypeId() == typeId) container.setLastTypeId(null)
                     _state.value = _state.value.copy(deletingType = false, deletedType = true, deleteTypeConfirm = false, forcedDeleteOpen = false)

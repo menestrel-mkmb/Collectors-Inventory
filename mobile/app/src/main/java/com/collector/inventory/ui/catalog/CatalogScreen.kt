@@ -88,6 +88,7 @@ import com.collector.inventory.ui.components.ConfirmDialog
 import com.collector.inventory.ui.components.ErrorBanner
 import com.collector.inventory.ui.components.LocalImage
 import com.collector.inventory.ui.components.PrimaryButton
+import com.collector.inventory.ui.components.rememberImageFile
 import com.collector.inventory.ui.components.SecondaryButton
 import com.collector.inventory.ui.components.SkeletonBox
 import com.collector.inventory.ui.components.isoToDisplayDate
@@ -429,11 +430,12 @@ fun CatalogScreen(
                         }
                     }
                     else -> items(state.items, key = { it.item.id }) { summary ->
+                        val thumbnailFile = rememberImageFile(summary.thumbnailKey, container.imageStore)
                         ItemCard(
                             summary = summary,
                             fields = state.fields,
                             views = state.views,
-                            thumbnailFile = summary.thumbnailKey?.let { container.imageStore.resolve(it) },
+                            thumbnailFile = thumbnailFile,
                             onOpen = { navController.navigate(ItemFormEditRoute(summary.item.id)) },
                             onDelete = { vm.requestDelete(summary) },
                         )

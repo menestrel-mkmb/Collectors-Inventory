@@ -37,6 +37,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import java.math.BigDecimal
 import java.util.UUID
+import com.collector.inventory.ui.dataCall
 
 @Serializable
 data class FieldValueSnapshot(
@@ -125,7 +126,7 @@ class ItemFormViewModel(
 
     private fun load() {
         viewModelScope.launch {
-            runCatching {
+            dataCall {
                 val item = itemId?.let { container.itemService.getItem(it) }
                 val typeId = item?.item?.collectionTypeId ?: argTypeId ?: error("Tipo ausente")
                 val detail = container.collectionTypeService.getTypeDetail(typeId)
@@ -331,9 +332,9 @@ class ItemFormViewModel(
 
     fun onCreateTag(fieldId: Int, name: String) {
         viewModelScope.launch {
-            runCatching { container.tagService.getOrCreate(name) }
+            dataCall { container.tagService.getOrCreate(name) }
                 .onSuccess { tag ->
-                    val tags = runCatching { container.tagService.list(null) }.getOrDefault(_state.value.allTags)
+                    val tags = dataCall { container.tagService.list(null) }.getOrDefault(_state.value.allTags)
                     _state.value = _state.value.copy(allTags = if (tags.none { it.id == tag.id }) tags + tag else tags)
                     onAddTag(fieldId, tag.id)
                 }
@@ -350,7 +351,7 @@ class ItemFormViewModel(
             slots = _state.value.slots.map { if (it.view.id == viewId) it.copy(loading = true, error = null) else it },
         )
         viewModelScope.launch {
-            runCatching { container.imageStore.stage(uri) }
+            dataCall { container.imageStore.stage(uri) }
                 .onSuccess { staged ->
                     val previous = _state.value.slots.firstOrNull { it.view.id == viewId }?.stagedKey
                     if (previous != null && previous != staged.key) {
@@ -488,7 +489,7 @@ class ItemFormViewModel(
         val uploads = s.slots.mapNotNull { slot -> slot.stagedKey?.let { slot.view.id to it } }.toMap()
         _state.value = s.copy(isSaving = true, errors = emptyMap(), summaryErrors = emptyList(), generalError = null, banner = null)
         viewModelScope.launch {
-            val result = runCatching {
+            val result = dataCall {
                 if (s.itemId == null) {
                     container.itemService.createItem(
                         ItemCreateInput(

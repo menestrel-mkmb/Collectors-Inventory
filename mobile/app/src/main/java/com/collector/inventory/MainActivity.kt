@@ -61,13 +61,20 @@ class MainActivity : ComponentActivity() {
             val container = app.container
             var themeMode by remember { mutableStateOf(container.themeMode()) }
             val darkTheme = themeMode.isDark(isSystemInDarkTheme())
-
-            LaunchedEffect(darkTheme) { applySystemBars(darkTheme) }
-
-            val controller = ThemeController(themeMode) { mode ->
-                container.setThemeMode(mode)
-                themeMode = mode
+            val appliedDark = remember { mutableStateOf(initialDark) }
+            LaunchedEffect(darkTheme) {
+                if (darkTheme != appliedDark.value) {
+                    applySystemBars(darkTheme)
+                    appliedDark.value = darkTheme
+                }
             }
+            val onModeChange: (ThemeMode) -> Unit = remember(container) {
+                { mode ->
+                    container.setThemeMode(mode)
+                    themeMode = mode
+                }
+            }
+            val controller = remember(themeMode, onModeChange) { ThemeController(themeMode, onModeChange) }
             CollectorTheme(mode = themeMode) {
                 CompositionLocalProvider(LocalThemeController provides controller) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

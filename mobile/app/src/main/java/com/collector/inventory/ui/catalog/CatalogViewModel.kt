@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import com.collector.inventory.ui.dataCall
 
 data class CatalogUiState(
     val loading: Boolean = true,
@@ -83,7 +84,7 @@ class CatalogViewModel(
 
     fun refreshAll() {
         viewModelScope.launch {
-            runCatching {
+            dataCall {
                 val detail = container.collectionTypeService.getTypeDetail(typeId)
                 val types = container.collectionTypeService.listTypeSummaries()
                 val tags = container.tagService.list(null)
@@ -106,7 +107,7 @@ class CatalogViewModel(
         if (showSkeleton) _state.value = snapshot.copy(loading = true, error = null)
         else _state.value = snapshot.copy(refreshing = true, error = null)
         viewModelScope.launch {
-            runCatching {
+            dataCall {
                 container.itemService.listItems(
                     typeId = typeId,
                     q = snapshot.appliedQuery.takeIf { it.isNotBlank() },
@@ -234,7 +235,7 @@ class CatalogViewModel(
 
     fun applyFilters(specs: List<FilterSpec>) {
         viewModelScope.launch {
-            runCatching {
+            dataCall {
                 container.itemService.listItems(
                     typeId = typeId,
                     q = _state.value.appliedQuery.takeIf { it.isNotBlank() },
@@ -281,7 +282,7 @@ class CatalogViewModel(
         if (_state.value.deleting) return
         _state.value = _state.value.copy(deleting = true)
         viewModelScope.launch {
-            runCatching { container.itemService.deleteItem(target.item.id) }
+            dataCall { container.itemService.deleteItem(target.item.id) }
                 .onSuccess {
                     val currentPage = _state.value.page
                     _state.value = _state.value.copy(
@@ -324,7 +325,7 @@ class CatalogViewModel(
                 val id = event.substringAfter(':').toIntOrNull()
                 viewModelScope.launch {
                     val hayContexto = _state.value.appliedQuery.isNotBlank() || _state.value.filters.isNotEmpty()
-                    runCatching {
+                    dataCall {
                         container.itemService.listItems(
                             typeId = typeId,
                             q = _state.value.appliedQuery.takeIf { it.isNotBlank() },
