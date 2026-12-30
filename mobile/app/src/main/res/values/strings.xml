@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Collector Inventory</string>
+    <plurals name="items_count">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d itens</item>
+    </plurals>
+    <plurals name="pieces_count">
+        <item quantity="one">%d peça</item>
+        <item quantity="other">%d peças</item>
+    </plurals>
+    <plurals name="missing_images">
+        <item quantity="one">Falta %d imagem</item>
+        <item quantity="other">Faltam %d imagens</item>
+    </plurals>
+</resources>
