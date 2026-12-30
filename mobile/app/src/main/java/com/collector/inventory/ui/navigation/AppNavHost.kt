@@ -32,7 +32,9 @@ fun AppNavHost(container: AppContainer) {
         composable<StartRoute> {
             LaunchedEffect(Unit) {
                 val last = container.lastTypeId()
-                val types = runCatching { container.collectionTypeService.listTypeSummaries() }.getOrDefault(emptyList())
+                val types = withContext(Dispatchers.IO) {
+                    runCatching { container.collectionTypeService.listTypeSummaries() }.getOrDefault(emptyList())
+                }
                 val target: Any = when {
                     last != null && types.any { it.type.id == last } -> CatalogRoute(last)
                     types.isNotEmpty() -> CatalogRoute(types.first().type.id).also {

@@ -1,84 +1,68 @@
 package com.collector.inventory.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.sp
+import com.collector.inventory.R
 
-private val Serif = FontFamily.Serif
-private val Sans = FontFamily.SansSerif
-private val Mono = FontFamily.Monospace
+private val Oxanium = FontFamily(
+    Font(R.font.oxanium_600, FontWeight.SemiBold),
+    Font(R.font.oxanium_700, FontWeight.Bold),
+)
+
+private val OpenSans = FontFamily(
+    Font(R.font.open_sans_400, FontWeight.Normal),
+    Font(R.font.open_sans_500, FontWeight.Medium),
+    Font(R.font.open_sans_600, FontWeight.SemiBold),
+)
+
+private val NoFontPadding = PlatformTextStyle(includeFontPadding = false)
+private val CenteredLineHeight = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+)
+
+// MINSTREL scale recalibrated to Android font metrics (Oxanium 1.25em, Open Sans 1.36em):
+// line heights >= natural height so labels/buttons center without clipping; body uses 1.6.
+private fun heading(size: Int, lineHeight: Int) = TextStyle(
+    fontFamily = Oxanium,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = 0.sp,
+    platformStyle = NoFontPadding,
+    lineHeightStyle = CenteredLineHeight,
+)
+
+private fun body(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+    fontFamily = OpenSans,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = lineHeight.sp,
+    letterSpacing = 0.sp,
+    platformStyle = NoFontPadding,
+    lineHeightStyle = CenteredLineHeight,
+)
 
 val CollectorTypography = Typography(
-    headlineSmall = TextStyle(
-        fontFamily = Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleLarge = TextStyle(
-        fontFamily = Serif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp,
-    ),
-    titleSmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelLarge = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelMedium = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.sp,
-    ),
-    bodySmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = Sans,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.sp,
-    ),
+    displayLarge = heading(48, 60),
+    displayMedium = heading(36, 45),
+    displaySmall = heading(30, 38),
+    headlineLarge = heading(30, 38),
+    headlineMedium = heading(24, 30),
+    headlineSmall = heading(24, 30),
+    titleLarge = heading(20, 26),
+    titleMedium = body(16, 22, FontWeight.SemiBold),
+    titleSmall = body(14, 20, FontWeight.SemiBold),
+    bodyLarge = body(16, 26),
+    bodyMedium = body(14, 22),
+    bodySmall = body(12, 19),
+    labelLarge = body(14, 20, FontWeight.Medium),
+    labelMedium = body(12, 17, FontWeight.Medium),
+    labelSmall = body(12, 17, FontWeight.Medium),
 )

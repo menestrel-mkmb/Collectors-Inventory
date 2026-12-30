@@ -52,6 +52,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import com.collector.inventory.AppContainer
 import com.collector.inventory.R
+import com.collector.inventory.ui.components.AppearanceDialog
 import com.collector.inventory.ui.components.ConfirmDialog
 import com.collector.inventory.ui.components.CollectorTextField
 import com.collector.inventory.ui.components.ErrorBanner
@@ -67,6 +68,8 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
     val vm: TypesViewModel = viewModel(factory = TypesViewModel.Factory(container))
     val state by vm.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var actionsOpen by remember { mutableStateOf(false) }
+    var appearanceOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.createdTypeId) {
         val id = state.createdTypeId
@@ -97,6 +100,23 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
                     if (navController.previousBackStackEntry != null) {
                         IconButton(onClick = { navController.popBackStack() }) {
                             Icon(Icons.Default.ArrowBack, contentDescription = "Voltar")
+                        }
+                    }
+                },
+                actions = {
+                    Box {
+                        IconButton(onClick = { actionsOpen = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "Mais ações")
+                        }
+                        DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Aparência…") },
+                                onClick = {
+                                    actionsOpen = false
+                                    appearanceOpen = true
+                                },
+                                modifier = Modifier.sizeIn(minHeight = 48.dp),
+                            )
                         }
                     }
                 },
@@ -241,6 +261,10 @@ fun TypesScreen(container: AppContainer, navController: NavHostController) {
                 confirmEnabled = !state.deleteSaving,
             )
         }
+    }
+
+    if (appearanceOpen) {
+        AppearanceDialog(onDismiss = { appearanceOpen = false })
     }
 }
 

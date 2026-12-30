@@ -1,0 +1,5 @@
+<resources>
+    <color name="background">#2E3440</color>
+    <color name="primary">#88C0D0</color>
+    <color name="on_primary">#2E3440</color>
+</resources>

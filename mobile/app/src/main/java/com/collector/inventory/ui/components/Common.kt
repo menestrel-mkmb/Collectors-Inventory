@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -58,10 +58,12 @@ import androidx.compose.ui.window.Dialog
 import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import com.collector.inventory.ui.theme.CollectorPalette
+import com.collector.inventory.domain.repo.ImageStore
 import com.collector.inventory.ui.theme.LocalCollectorColors
 import com.collector.inventory.ui.theme.LocalLayoutClass
 import com.collector.inventory.ui.theme.LayoutClass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -74,7 +76,7 @@ fun LocalImage(
     val context = LocalContext.current
     val colors = LocalCollectorColors.current
     Box(
-        modifier = modifier.background(CollectorPalette.Surface2, RoundedCornerShape(6.dp)),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
         if (file != null && file.isFile) {
@@ -98,6 +100,16 @@ fun LocalImage(
             )
         }
     }
+}
+
+@Composable
+fun rememberImageFile(key: String?, imageStore: ImageStore, staging: Boolean = false): File? {
+    val file by produceState<File?>(initialValue = null, key, staging) {
+        value = if (key == null) null else withContext(Dispatchers.IO) {
+            if (staging) imageStore.stagingFile(key) else imageStore.resolve(key)
+        }
+    }
+    return file
 }
 
 @Composable
@@ -217,7 +229,7 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = RoundedCornerShape(6.dp),
+        shape = MaterialTheme.shapes.small,
         modifier = modifier,
     ) {
         Text(
