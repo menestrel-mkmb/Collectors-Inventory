@@ -92,10 +92,11 @@ fun AppearanceDialog(onDismiss: () -> Unit) {
                             Text(mode.label, style = MaterialTheme.typography.bodyLarge)
                         }
                     }
+                    val closeModifier = if (compactLayout) Modifier.fillMaxWidth() else Modifier.align(Alignment.End)
                     SecondaryButton(
                         "Fechar",
                         onDismiss,
-                        modifier = if (compactLayout) Modifier.fillMaxWidth() else Modifier.align(Alignment.End),
+                        modifier = closeModifier.focusRequester(closeFocus),
                     )
                 }
             }

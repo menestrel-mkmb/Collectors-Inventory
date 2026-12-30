@@ -30,10 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -87,9 +89,11 @@ import com.collector.inventory.ui.components.ErrorSummary
 import com.collector.inventory.ui.components.GhostButton
 import com.collector.inventory.ui.components.LocalImage
 import com.collector.inventory.ui.components.PrimaryButton
+import com.collector.inventory.ui.components.rememberImageFile
 import com.collector.inventory.ui.components.SecondaryButton
 import com.collector.inventory.ui.components.SelectField
 import com.collector.inventory.ui.components.TagsField
+import com.collector.inventory.ui.theme.LocalCollectorColors
 import com.collector.inventory.ui.theme.LocalLayoutClass
 import com.collector.inventory.ui.theme.LayoutClass
 import kotlinx.coroutines.delay
@@ -410,46 +414,60 @@ private fun NameQuantityBlock(
             enabled = !state.isSaving,
             focusRequester = focusRequester,
         )
-        Row(
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val currentQty = state.quantityText.toIntOrNull()
-            OutlinedButton(
-                onClick = {
-                    if (currentQty != null && currentQty > 1) vm.onQuantityChange((currentQty - 1).toString())
-                },
-                enabled = !state.isSaving && currentQty != null && currentQty > 1,
-                shape = MaterialTheme.shapes.small,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
-                    .semantics { contentDescription = "Diminuir quantidade" },
-            ) { Text("−") }
-            CollectorTextField(
-                value = state.quantityText,
-                onValueChange = { vm.onQuantityChange(it) },
-                label = "Quantidade",
-                error = state.errors["quantity"],
-                enabled = !state.isSaving,
-                keyboardType = KeyboardType.Number,
-                focusRequester = quantityFocusRequester,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(
-                onClick = {
-                    val current = state.quantityText.toIntOrNull() ?: 1
-                    vm.onQuantityChange((current + 1).toString())
-                },
-                enabled = !state.isSaving,
-                shape = MaterialTheme.shapes.small,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 56.dp)
-                    .semantics { contentDescription = "Aumentar quantidade" },
-            ) { Text("+") }
-        }
+        val currentQty = state.quantityText.toIntOrNull()
+        CollectorTextField(
+            value = state.quantityText,
+            onValueChange = { vm.onQuantityChange(it) },
+            label = "Quantidade",
+            error = state.errors["quantity"],
+            enabled = !state.isSaving,
+            keyboardType = KeyboardType.Number,
+            focusRequester = quantityFocusRequester,
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    QuantityStepButton(
+                        symbol = "−",
+                        description = "Diminuir quantidade",
+                        enabled = !state.isSaving && currentQty != null && currentQty > 1,
+                        onClick = {
+                            if (currentQty != null && currentQty > 1) vm.onQuantityChange((currentQty - 1).toString())
+                        },
+                    )
+                    QuantityStepButton(
+                        symbol = "+",
+                        description = "Aumentar quantidade",
+                        enabled = !state.isSaving,
+                        onClick = {
+                            val current = state.quantityText.toIntOrNull() ?: 1
+                            vm.onQuantityChange((current + 1).toString())
+                        },
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun QuantityStepButton(
+    symbol: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalCollectorColors.current
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContentColor = colors.disabled,
+        ),
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { contentDescription = description },
+    ) {
+        Text(symbol, style = MaterialTheme.typography.titleLarge)
     }
 }
 
@@ -575,11 +593,11 @@ private fun ImageSlotCard(
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) onPicked(uri)
     }
-    val previewFile: File? = when {
-        slot.stagedKey != null -> container.imageStore.stagingFile(slot.stagedKey)
-        slot.existingKey != null -> container.imageStore.resolve(slot.existingKey)
-        else -> null
-    }
+    val previewFile: File? = rememberImageFile(
+        key = slot.stagedKey ?: slot.existingKey,
+        imageStore = container.imageStore,
+        staging = slot.stagedKey != null,
+    )
     val hasImage = slot.existingKey != null || slot.stagedKey != null
     Surface(
         shape = MaterialTheme.shapes.medium,
